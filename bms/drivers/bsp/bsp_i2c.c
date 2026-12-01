@@ -1,9 +1,9 @@
-/** @file port_i2c.c
+/** @file bsp_i2c.c
  *
  * @brief I2C erişimi, HAL üzerinden.
  */
 
-#include "port_i2c.h"
+#include "bsp_i2c.h"
 
 static bms_status_t hal_to_status(HAL_StatusTypeDef hal)
 {
@@ -16,7 +16,7 @@ static bms_status_t hal_to_status(HAL_StatusTypeDef hal)
     }
 }
 
-bms_status_t port_i2c_write(const port_i2c_dev_t *self, const uint8_t *tx_buf, uint16_t len)
+bms_status_t bsp_i2c_write(const bsp_i2c_dev_t *self, const uint8_t *tx_buf, uint16_t len)
 {
     if ((NULL == self) || (NULL == self->hi2c) || (NULL == tx_buf) || (0U == len))
     {
@@ -28,7 +28,7 @@ bms_status_t port_i2c_write(const port_i2c_dev_t *self, const uint8_t *tx_buf, u
                                                  (uint8_t *)tx_buf, len, self->timeout_ms));
 }
 
-bms_status_t port_i2c_read(const port_i2c_dev_t *self, uint8_t *rx_buf, uint16_t len)
+bms_status_t bsp_i2c_read(const bsp_i2c_dev_t *self, uint8_t *rx_buf, uint16_t len)
 {
     if ((NULL == self) || (NULL == self->hi2c) || (NULL == rx_buf) || (0U == len))
     {
@@ -40,7 +40,7 @@ bms_status_t port_i2c_read(const port_i2c_dev_t *self, uint8_t *rx_buf, uint16_t
                                                 rx_buf, len, self->timeout_ms));
 }
 
-bms_status_t port_i2c_read_reg(const port_i2c_dev_t *self, uint8_t reg, uint8_t *rx_buf, uint16_t len)
+bms_status_t bsp_i2c_read_reg(const bsp_i2c_dev_t *self, uint8_t reg, uint8_t *rx_buf, uint16_t len)
 {
     if ((NULL == self) || (NULL == self->hi2c) || (NULL == rx_buf) || (0U == len))
     {
@@ -52,7 +52,7 @@ bms_status_t port_i2c_read_reg(const port_i2c_dev_t *self, uint8_t reg, uint8_t 
                                           reg, I2C_MEMADD_SIZE_8BIT, rx_buf, len, self->timeout_ms));
 }
 
-bms_status_t port_i2c_write_reg(const port_i2c_dev_t *self, uint8_t reg, const uint8_t *tx_buf, uint16_t len)
+bms_status_t bsp_i2c_write_reg(const bsp_i2c_dev_t *self, uint8_t reg, const uint8_t *tx_buf, uint16_t len)
 {
     if ((NULL == self) || (NULL == self->hi2c) || (NULL == tx_buf) || (0U == len))
     {

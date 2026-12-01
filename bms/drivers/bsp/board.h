@@ -15,11 +15,11 @@
 #include "tim.h"
 #include "usart.h"
 
-#define PORT_I2C_BUS_AFE_HANDLE         (&hi2c1)
-#define PORT_ADC_HANDLE                 (&hadc1)
-#define PORT_CAN_HANDLE                 (&hfdcan1)
-#define PORT_UART_DBG_HANDLE            (&huart1)
-#define PORT_TIM_BAL_HANDLE             (&htim1)
+#define BSP_I2C_AFE_HANDLE         (&hi2c1)
+#define BSP_ADC_HANDLE                 (&hadc1)
+#define BSP_CAN_HANDLE                 (&hfdcan1)
+#define BSP_UART_DBG_HANDLE            (&huart1)
+#define BSP_TIM_BAL_HANDLE             (&htim1)
 
 #define BOARD_LED_OK_PORT               GPIOB
 #define BOARD_LED_OK_PIN                GPIO_PIN_10

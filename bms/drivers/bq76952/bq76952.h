@@ -14,11 +14,11 @@
 
 #include "bms_status.h"
 #include "bms_types.h"
-#include "port_i2c.h"
+#include "bsp_i2c.h"
 
 typedef struct
 {
-    port_i2c_dev_t i2c;
+    bsp_i2c_dev_t i2c;
     bool           crc_on;
 } bq76952_dev_t;
 

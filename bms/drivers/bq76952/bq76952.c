@@ -1,6 +1,6 @@
 /** @file bq76952.c
  *
- * @brief BQ76952 AFE sürücüsü, port_i2c üzerinden.
+ * @brief BQ76952 AFE sürücüsü, bsp_i2c üzerinden.
  */
 
 #include <stddef.h>
@@ -109,7 +109,7 @@ static bms_status_t reg_write(const bq76952_dev_t *self, uint8_t reg, const uint
 
     if (!self->crc_on)
     {
-        return port_i2c_write_reg(&self->i2c, reg, data, len);
+        return bsp_i2c_write_reg(&self->i2c, reg, data, len);
     }
 
     head[0] = addr_write(self);
@@ -124,7 +124,7 @@ static bms_status_t reg_write(const bq76952_dev_t *self, uint8_t reg, const uint
         crc = 0U;
     }
 
-    return port_i2c_write_reg(&self->i2c, reg, raw, (uint16_t)(2U * len));
+    return bsp_i2c_write_reg(&self->i2c, reg, raw, (uint16_t)(2U * len));
 }
 
 static bms_status_t wait_echo(const bq76952_dev_t *self, uint16_t subcmd)
@@ -307,10 +307,10 @@ bms_status_t bq76952_cmd_read(const bq76952_dev_t *self, uint8_t cmd, uint8_t *b
 
     if (!self->crc_on)
     {
-        return port_i2c_read_reg(&self->i2c, cmd, buf, len);
+        return bsp_i2c_read_reg(&self->i2c, cmd, buf, len);
     }
 
-    st = port_i2c_read_reg(&self->i2c, cmd, raw, (uint16_t)(2U * len));
+    st = bsp_i2c_read_reg(&self->i2c, cmd, raw, (uint16_t)(2U * len));
     if (BMS_OK != st)
     {
         return st;
@@ -486,7 +486,7 @@ bms_status_t bq76952_init(bq76952_dev_t *self)
         return BMS_ERR_PARAM;
     }
 
-    self->i2c.hi2c = PORT_I2C_BUS_AFE_HANDLE;
+    self->i2c.hi2c = BSP_I2C_AFE_HANDLE;
     self->i2c.dev_addr_7b = BQ76952_I2C_ADDR_7B;
     self->i2c.timeout_ms = BQ76952_TIMEOUT_MS;
     self->crc_on = false;
