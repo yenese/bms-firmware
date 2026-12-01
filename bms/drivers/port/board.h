@@ -12,12 +12,10 @@
 #include "adc.h"
 #include "fdcan.h"
 #include "i2c.h"
-#include "spi.h"
 #include "tim.h"
 #include "usart.h"
 
 #define PORT_I2C_BUS_AFE_HANDLE         (&hi2c1)
-#define PORT_SPI_FRAM_HANDLE            (&hspi1)
 #define PORT_ADC_HANDLE                 (&hadc1)
 #define PORT_CAN_HANDLE                 (&hfdcan1)
 #define PORT_UART_DBG_HANDLE            (&huart1)
@@ -27,8 +25,6 @@
 #define BOARD_LED_OK_PIN                GPIO_PIN_10
 #define BOARD_LED_FAULT_PORT            GPIOB
 #define BOARD_LED_FAULT_PIN             GPIO_PIN_11
-#define BOARD_FRAM_CS_PORT              GPIOB
-#define BOARD_FRAM_CS_PIN               GPIO_PIN_12
 #define BOARD_MCU_EN_PORT               GPIOC
 #define BOARD_MCU_EN_PIN                GPIO_PIN_7
 #define BOARD_CHG_EN_PORT               GPIOC

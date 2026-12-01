@@ -24,3 +24,4 @@ Sonucu "Sonuç" sütununa tarihle yaz.
 | 14 | **CC3 ortalaması ne sıklıkla güncelleniyor?** | Belgede yok; ~240 ms türetildi (80 örnek × 3 ms) | `read_current_avg_ma` değerinin değişme aralığını ölç | Afe periyodu seçilirken hesaba kat | |
 | 15 | **Sıcaklıklar:** INT ve TS1 makul mü, TS2/TS3 ne okuyor? | TS2/TS3 fabrika ayarında kapalı (TRM §13.3.2.13–14) | `read_temp` ile dördünü de oku | TS pin ayarı kararı (AS-04) | |
 | 16 | **PACK ve LD anlamlı değer veriyor mu?** | Pinlerin bağlantısı donanıma bağlı | FET açıkken PACK ≈ stack mı | Kullanılmıyorsa app'te okunmaz | |
+| 17 | **Flash iki bank modunda mı?** (DBANK option bit) | Varsayılan değer genel bilgiden; K-13 kayıtları bank 2'ye yazıyor | STM32CubeProgrammer > Option Bytes > DBANK = 1 mi | Değilse option bit ayarlanır ya da kayıt alanı yeniden planlanır | |

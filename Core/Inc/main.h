@@ -65,8 +65,6 @@ void Error_Handler(void);
 #define LED_OK_GPIO_Port GPIOB
 #define LED_FAULT_Pin GPIO_PIN_11
 #define LED_FAULT_GPIO_Port GPIOB
-#define FRAM_CS_Pin GPIO_PIN_12
-#define FRAM_CS_GPIO_Port GPIOB
 #define FAULT_MCU_Pin GPIO_PIN_6
 #define FAULT_MCU_GPIO_Port GPIOC
 #define MCU_EN_Pin GPIO_PIN_7
