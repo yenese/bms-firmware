@@ -57,8 +57,40 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
-#define FRAM_CS_Pin GPIO_PIN_4
-#define FRAM_CS_GPIO_Port GPIOC
+#define PACK_SENSE_Pin GPIO_PIN_0
+#define PACK_SENSE_GPIO_Port GPIOA
+#define INA_ADC_Pin GPIO_PIN_1
+#define INA_ADC_GPIO_Port GPIOA
+#define LED_OK_Pin GPIO_PIN_10
+#define LED_OK_GPIO_Port GPIOB
+#define LED_FAULT_Pin GPIO_PIN_11
+#define LED_FAULT_GPIO_Port GPIOB
+#define FRAM_CS_Pin GPIO_PIN_12
+#define FRAM_CS_GPIO_Port GPIOB
+#define FAULT_MCU_Pin GPIO_PIN_6
+#define FAULT_MCU_GPIO_Port GPIOC
+#define MCU_EN_Pin GPIO_PIN_7
+#define MCU_EN_GPIO_Port GPIOC
+#define CHG_EN_Pin GPIO_PIN_8
+#define CHG_EN_GPIO_Port GPIOC
+#define PRECHG_EN_Pin GPIO_PIN_9
+#define PRECHG_EN_GPIO_Port GPIOC
+#define BAL_CLK_Pin GPIO_PIN_8
+#define BAL_CLK_GPIO_Port GPIOA
+#define DBG_UART_TX_Pin GPIO_PIN_9
+#define DBG_UART_TX_GPIO_Port GPIOA
+#define DBG_UART_RX_Pin GPIO_PIN_10
+#define DBG_UART_RX_GPIO_Port GPIOA
+#define CAN_RX_Pin GPIO_PIN_11
+#define CAN_RX_GPIO_Port GPIOA
+#define CAN_TX_Pin GPIO_PIN_12
+#define CAN_TX_GPIO_Port GPIOA
+#define MCU_LATCH_RST_Pin GPIO_PIN_10
+#define MCU_LATCH_RST_GPIO_Port GPIOC
+#define BQ_ALERT_Pin GPIO_PIN_11
+#define BQ_ALERT_GPIO_Port GPIOC
+#define BQ_RST_SHUT_Pin GPIO_PIN_12
+#define BQ_RST_SHUT_GPIO_Port GPIOC
 #define AFE_SDA_Pin GPIO_PIN_7
 #define AFE_SDA_GPIO_Port GPIOB
 #define AFE_SCL_Pin GPIO_PIN_8
