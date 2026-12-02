@@ -30,6 +30,28 @@ typedef enum
     BQ76952_TEMP_TS3 = 3
 } bq76952_temp_t;
 
+typedef struct
+{
+    uint8_t alert_a;
+    uint8_t status_a;
+    uint8_t alert_b;
+    uint8_t status_b;
+    uint8_t alert_c;
+    uint8_t status_c;
+} bq76952_safety_t;
+
+typedef struct
+{
+    uint8_t alert_a;
+    uint8_t status_a;
+    uint8_t alert_b;
+    uint8_t status_b;
+    uint8_t alert_c;
+    uint8_t status_c;
+    uint8_t alert_d;
+    uint8_t status_d;
+} bq76952_pf_t;
+
 bms_status_t bq76952_init(bq76952_dev_t *self);
 bms_status_t bq76952_read_device_number(const bq76952_dev_t *self, uint16_t *id);
 
@@ -50,5 +72,10 @@ bms_status_t bq76952_read_current_avg_ma(const bq76952_dev_t *self, bms_ma_t *ma
 bms_status_t bq76952_read_passed_charge(const bq76952_dev_t *self, int32_t *charge_mah, uint32_t *time_s);
 bms_status_t bq76952_reset_passed_charge(const bq76952_dev_t *self);
 bms_status_t bq76952_read_temp(const bq76952_dev_t *self, bq76952_temp_t sensor, bms_deci_degc_t *t);
+
+bms_status_t bq76952_read_alarm_status(const bq76952_dev_t *self, uint16_t *status);
+bms_status_t bq76952_clear_alarm(const bq76952_dev_t *self, uint16_t bits);
+bms_status_t bq76952_read_safety(const bq76952_dev_t *self, bq76952_safety_t *s);
+bms_status_t bq76952_read_pf(const bq76952_dev_t *self, bq76952_pf_t *pf);
 
 #endif /* BQ76952_H */

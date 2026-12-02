@@ -15,7 +15,7 @@
 #include "tim.h"
 #include "usart.h"
 
-#define BSP_I2C_AFE_HANDLE         (&hi2c1)
+#define BSP_I2C_AFE_HANDLE         	   (&hi2c1)
 #define BSP_ADC_HANDLE                 (&hadc1)
 #define BSP_CAN_HANDLE                 (&hfdcan1)
 #define BSP_UART_DBG_HANDLE            (&huart1)
@@ -47,5 +47,7 @@
 #define BOARD_TIM_BAL_CHANNEL           TIM_CHANNEL_1
 
 #define BOARD_AFE_CELL_INPUTS           { 1U, 2U, 3U, 4U, 5U, 6U, 7U, 16U }
+
+#define BOARD_AFE_SHUNT_UOHM            500U
 
 #endif /* BOARD_H */

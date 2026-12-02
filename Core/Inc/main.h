@@ -83,6 +83,8 @@ void Error_Handler(void);
 #define CAN_RX_GPIO_Port GPIOA
 #define CAN_TX_Pin GPIO_PIN_12
 #define CAN_TX_GPIO_Port GPIOA
+#define AFE_SCL_Pin GPIO_PIN_15
+#define AFE_SCL_GPIO_Port GPIOA
 #define MCU_LATCH_RST_Pin GPIO_PIN_10
 #define MCU_LATCH_RST_GPIO_Port GPIOC
 #define BQ_ALERT_Pin GPIO_PIN_11
@@ -91,8 +93,6 @@ void Error_Handler(void);
 #define BQ_RST_SHUT_GPIO_Port GPIOC
 #define AFE_SDA_Pin GPIO_PIN_7
 #define AFE_SDA_GPIO_Port GPIOB
-#define AFE_SCL_Pin GPIO_PIN_8
-#define AFE_SCL_GPIO_Port GPIOB
 
 /* USER CODE BEGIN Private defines */
 

@@ -25,5 +25,14 @@ BQ76952 AFE çip sürücüsü (K-10). Yalnızca `bsp_i2c` üzerinden haberleşir
   iç ve TS1-3 sıcaklığı (0,1 °C). Akım grubu: `read_current_avg_ma` (CC3 ortalama akımı, DASTATUS5, mA),
   `read_passed_charge` (biriken yük, DASTATUS6 tam kısmı, mAh, 10 mAh çözünürlük; süre s),
   `reset_passed_charge` (RESET_PASSQ).
+- Kart ayarları (K-14): `bq76952_init` CONFIG_UPDATE içinde sırayla Vcell Mode (0x807F, hücre 1-7 -> VC1-7, hücre 8 -> VC16),
+  FET Options, Chg Pump Control, REG12 Config (hepsi 0x00), ALERT Pin Config (0x82), TS1-3 Config (0x07), CC Gain ve
+  Capacity Gain (float, `BOARD_AFE_SHUNT_UOHM`'dan: 0,5 mΩ -> 14,9536 ve ~4 460 084,9), Default Alarm Mask (0xE000:
+  SSBC, SSA, PF) yazar; Alarm Enable (0x66) yazılmaz, EXIT_CFGUPDATE'te maskeden yüklenir. Hata yolunda EXIT yoktur.
+  Init sonunda Alarm Status temizlenir. CC Gain kartta kalibrasyonla doğrulanacak.
+- Alarm grubu: `read_alarm_status`, `clear_alarm` (1 yazılan bit temizlenir), `read_safety` (Safety Alert/Status A-C,
+  0x02-0x07, `bq76952_safety_t`), `read_pf` (PF Alert/Status A-D, 0x0A-0x11, `bq76952_pf_t`). Bit maskeleri `bq76952_regs.h`'de.
+- BQ koruma eşikleri, OTP, DFETOFF/CFETOFF yazılmaz.
 
-Karşılanan gereksinimler: REQ-SW-003, REQ-SW-005, REQ-SW-010, REQ-SYS-003 (Katman 1 AFE ölçümü).
+Karşılanan gereksinimler: REQ-SW-003, REQ-SW-005, REQ-SW-010, REQ-SYS-003 (Katman 1 AFE ölçümü); REQ-PRT-005,
+REQ-PRT-006, REQ-PRT-007, REQ-PRT-012 (BQ yedek alarm okuma, K-14).

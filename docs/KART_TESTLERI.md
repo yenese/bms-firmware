@@ -25,3 +25,6 @@ Sonucu "Sonuç" sütununa tarihle yaz.
 | 15 | **Sıcaklıklar:** INT ve TS1 makul mü, TS2/TS3 ne okuyor? | TS2/TS3 fabrika ayarında kapalı (TRM §13.3.2.13–14) | `read_temp` ile dördünü de oku | TS pin ayarı kararı (AS-04) | |
 | 16 | **PACK ve LD anlamlı değer veriyor mu?** | Pinlerin bağlantısı donanıma bağlı | FET açıkken PACK ≈ stack mı | Kullanılmıyorsa app'te okunmaz | |
 | 17 | **Flash iki bank modunda mı?** (DBANK option bit) | Varsayılan değer genel bilgiden; K-13 kayıtları bank 2'ye yazıyor | STM32CubeProgrammer > Option Bytes > DBANK = 1 mi | Değilse option bit ayarlanır ya da kayıt alanı yeniden planlanır | |
+| 18 | **Akım kalibrasyonu: CC Gain 7,4768 mı 7,5684 mı?** | TRM iki farklı sabit veriyor (%1,2 fark); şönt toleransı ±%1 | Bilinen akımla (ör. 10 A, multimetre) `read_current_ma` karşılaştır; şartname kabul: ±%2 | Gerekirse CC Gain ölçümle düzeltilir | |
+| 19 | **ALERT 0x82 ile çalışıyor mu?** (REG1 kapalıyken) | REG1 gerektirmediği çıkarım, belgede açık değil | Bir alarm tetikle, PC11 düşüyor mu | Düşmüyorsa ALERT ayarı ya da pull-up gözden geçirilir | |
+| 20 | **Init sonrası ayarlar yerinde mi?** | Yazmalar kart olmadan denenmedi | Vcell Mode, FET Options, TS Config, CC Gain, Default Alarm Mask, ALERT Pin Config geri okunur | Farklıysa yazma sırası / bekleme kontrol edilir | |
