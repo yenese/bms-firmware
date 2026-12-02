@@ -12,7 +12,7 @@ CubeMX'in ürettiği `Core/` ve `Drivers/` dışında kalan, projeye ait bütün
 | `app/comms/` | CAN: telemetri gönderme, komut alma |
 | `app/storage/` | FRAM: olay kaydı ve batarya pasaportu |
 | `app/supervisor/` | Görev gözetmeni: kritik görevler çalışıyorsa watchdog'u besler |
-| `drivers/` | Çiplere özel kod: BQ76952, FRAM, CAN, ADC, GPIO |
+| `drivers/` | Çiplere özel kod: BQ76952, CAN, ADC, GPIO |
 | `common/` | Ortak tipler, birimler, hata kodları, eşikler |
 | `system/` | Açılış, görevlerin oluşturulması, kesmeler |
 

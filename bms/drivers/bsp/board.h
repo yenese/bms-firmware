@@ -21,25 +21,32 @@
 #define BSP_UART_DBG_HANDLE            (&huart1)
 #define BSP_TIM_BAL_HANDLE             (&htim1)
 
-#define BOARD_LED_OK_PORT               GPIOB
-#define BOARD_LED_OK_PIN                GPIO_PIN_10
-#define BOARD_LED_FAULT_PORT            GPIOB
-#define BOARD_LED_FAULT_PIN             GPIO_PIN_11
-#define BOARD_MCU_EN_PORT               GPIOC
-#define BOARD_MCU_EN_PIN                GPIO_PIN_7
-#define BOARD_CHG_EN_PORT               GPIOC
-#define BOARD_CHG_EN_PIN                GPIO_PIN_8
-#define BOARD_PRECHG_EN_PORT            GPIOC
-#define BOARD_PRECHG_EN_PIN             GPIO_PIN_9
+#define LED_GREEN_PORT                  GPIOB
+#define LED_GREEN_PIN                   GPIO_PIN_10
+#define LED_RED_PORT                    GPIOB
+#define LED_RED_PIN                     GPIO_PIN_11
+
+#define FET_DSG_PORT                    GPIOC
+#define FET_DSG_PIN                     GPIO_PIN_7
+#define FET_CHG_PORT                    GPIOC
+#define FET_CHG_PIN                     GPIO_PIN_8
+#define FET_PRECHG_PORT                 GPIOC
+#define FET_PRECHG_PIN                  GPIO_PIN_9
+
 #define BOARD_MCU_LATCH_RST_PORT        GPIOC
 #define BOARD_MCU_LATCH_RST_PIN         GPIO_PIN_10
-#define BOARD_BQ_RST_SHUT_PORT          GPIOC
-#define BOARD_BQ_RST_SHUT_PIN           GPIO_PIN_12
 
-#define BOARD_FAULT_MCU_PORT            GPIOC
-#define BOARD_FAULT_MCU_PIN             GPIO_PIN_6
-#define BOARD_BQ_ALERT_PORT             GPIOC
-#define BOARD_BQ_ALERT_PIN              GPIO_PIN_11
+#define BQ_RST_PORT                     GPIOC
+#define BQ_RST_PIN                      GPIO_PIN_12
+#define BQ_RST_PULSE_MS                 10U
+
+#define L2_FAULT_PORT                   GPIOC
+#define L2_FAULT_PIN                    GPIO_PIN_6
+#define L2_FAULT_ACTIVE_LEVEL           GPIO_PIN_SET
+
+#define BQ_ALERT_PORT                   GPIOC
+#define BQ_ALERT_PIN                    GPIO_PIN_11
+#define BQ_ALERT_ACTIVE_LEVEL           GPIO_PIN_RESET
 
 #define BOARD_ADC_PACK_SENSE_CHANNEL    ADC_CHANNEL_1
 #define BOARD_ADC_INA_CHANNEL           ADC_CHANNEL_2
