@@ -9,6 +9,7 @@ HAL veya FreeRTOS başlığı içermez, SIL için bilgisayarda da derlenir.
 |---|---|---|
 | `bms_types.h` | Fiziksel büyüklük tipleri (aşağıdaki tablo) ve `BMS_CELLS_IN_SERIES` (8, 8S1P) | REQ-SW-012, REQ-SW-013, REQ-SW-026, REQ-COM-008, REQ-SYS-001 |
 | `bms_status.h` | Tek hata tipi `bms_status_t` | REQ-SW-010, REQ-SW-003, REQ-SW-017, REQ-SW-025, REQ-PRT-012 |
+| `byte_queue.h/.c` | Bayt halka tamponu `queue_t` (256 B, kapasite 255; tek yazan, tek okuyan, kilitsiz); hata ayıklama UART'ı için | yok (geliştirme aracı, K-17) |
 
 Eşikler (OV/UV/OT vb.) henüz burada değil; çoğu TBD (AS-01).
 
@@ -42,4 +43,4 @@ Her fonksiyon `bms_status_t` döndürür, çağıran dönüş değerini her zama
 
 ## Derleme
 
-`bms/common` include yoluna eklenmelidir. Bu klasörde yalnızca başlık dosyaları var.
+`bms/common` include yoluna eklenmelidir. Derlenen tek kaynak dosyası `byte_queue.c`'dir.

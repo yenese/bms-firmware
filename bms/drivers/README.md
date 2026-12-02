@@ -7,6 +7,7 @@ Donanıma özel kod: BQ76952, CAN, ADC, GPIO. Uygulama modülleri donanıma yaln
 Çip katmanının altındaki ince HAL katmanı (K-04, K-08). Çip sürücüleri HAL'i görmez, yalnızca buradaki başlıkları çağırır.
 
 - `bsp_i2c.h/.c`: bloklayan, zaman aşımlı I2C. Cihaz `bsp_i2c_dev_t` (hat, 7 bit adres, zaman aşımı); `bsp_i2c_write()`, `bsp_i2c_read()`, `bsp_i2c_read_reg()`. CRC ve tekrar deneme yoktur.
+- `bsp_uart.h/.c`: yalnızca hata ayıklama UART'ı (USART1). `uart_init()`, `uart_write()`, `uart_write_str()` (bloklayan, 100 ms), `uart_read()` (tamponda ne varsa okur, veri yoksa 0); alma kesmeyle `queue_t` tamponuna. USART1 global interrupt açık olmalı. Matriste gereksinimi yoktur (geliştirme aracı, K-17).
 - SPI/FRAM K-13 ile kaldırıldı, kod arsiv/2026-12-01_port_spi'de.
 - `board.h`: mantıksal hat -> HAL tutamacı (`BSP_I2C_AFE` -> `hi2c1`).
 
