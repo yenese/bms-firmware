@@ -17,29 +17,29 @@ static bms_status_t hal_to_status(HAL_StatusTypeDef hal)
     }
 }
 
-bool bal_pwm_is_on(void)
+bool bsp_pwm_is_on(void)
 {
     return (HAL_TIM_CHANNEL_STATE_BUSY == HAL_TIM_GetChannelState(BSP_TIM_BAL_HANDLE, BOARD_TIM_BAL_CHANNEL));
 }
 
-bms_status_t bal_pwm_on(void)
+bms_status_t bsp_pwm_on(void)
 {
     __HAL_DBGMCU_FREEZE_TIM1();
 
     bms_status_t status = BMS_OK;
 
-    if (!bal_pwm_is_on())
+    if (!bsp_pwm_is_on())
     {
         status = hal_to_status(HAL_TIM_PWM_Start(BSP_TIM_BAL_HANDLE, BOARD_TIM_BAL_CHANNEL));
     }
     return status;
 }
 
-bms_status_t bal_pwm_off(void)
+bms_status_t bsp_pwm_off(void)
 {
     bms_status_t status = BMS_OK;
 
-    if (bal_pwm_is_on())
+    if (bsp_pwm_is_on())
     {
         status = hal_to_status(HAL_TIM_PWM_Stop(BSP_TIM_BAL_HANDLE, BOARD_TIM_BAL_CHANNEL));
     }

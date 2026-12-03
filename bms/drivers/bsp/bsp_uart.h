@@ -12,9 +12,9 @@
 
 #include "bms_status.h"
 
-bms_status_t uart_init(void);
-bms_status_t uart_write(const uint8_t *data, uint16_t len);
-bms_status_t uart_write_str(const char *str);
-uint16_t uart_read(uint8_t *buffer, uint16_t len);
+bms_status_t bsp_uart_init(void);
+bms_status_t bsp_uart_write(const uint8_t *data, uint16_t len);
+bms_status_t bsp_uart_write_str(const char *str);
+uint16_t bsp_uart_read(uint8_t *buffer, uint16_t len);
 
 #endif /* BSP_UART_H */

@@ -34,7 +34,7 @@ static bms_status_t hal_to_status(HAL_StatusTypeDef hal)
     }
 }
 
-bms_status_t adc_init(void)
+bms_status_t bsp_adc_init(void)
 {
     bms_status_t status;
 
@@ -65,7 +65,7 @@ bms_status_t adc_init(void)
     return status;
 }
 
-bms_status_t adc_read_raw(adc_raw_t *raw)
+bms_status_t bsp_adc_read_raw(adc_raw_t *raw)
 {
     adc_raw_t copy = { 0U, 0U, 0U, 0U, 0U };
     uint32_t primask;
@@ -103,7 +103,7 @@ bms_status_t adc_read_raw(adc_raw_t *raw)
     return BMS_OK;
 }
 
-uint32_t adc_vdda_mv(uint16_t vrefint)
+uint32_t bsp_adc_vdda_mv(uint16_t vrefint)
 {
     if (0U == vrefint)
     {

@@ -35,7 +35,7 @@ static bool read_high(const pin_map_t *map)
     return (GPIO_PIN_SET == HAL_GPIO_ReadPin(map->port, map->pin));
 }
 
-void led_on(led_t led)
+void bsp_led_on(led_t led)
 {
     if (led < LED_COUNT)
     {
@@ -43,7 +43,7 @@ void led_on(led_t led)
     }
 }
 
-void led_off(led_t led)
+void bsp_led_off(led_t led)
 {
     if (led < LED_COUNT)
     {
@@ -51,7 +51,7 @@ void led_off(led_t led)
     }
 }
 
-void led_toggle(led_t led)
+void bsp_led_toggle(led_t led)
 {
     if (led < LED_COUNT)
     {
@@ -59,7 +59,7 @@ void led_toggle(led_t led)
     }
 }
 
-void fet_on(fet_t fet)
+void bsp_fet_on(fet_t fet)
 {
     if (fet < FET_COUNT)
     {
@@ -67,7 +67,7 @@ void fet_on(fet_t fet)
     }
 }
 
-void fet_off(fet_t fet)
+void bsp_fet_off(fet_t fet)
 {
     if (fet < FET_COUNT)
     {
@@ -75,7 +75,7 @@ void fet_off(fet_t fet)
     }
 }
 
-bool fet_is_on(fet_t fet)
+bool bsp_fet_is_on(fet_t fet)
 {
     bool on = false;
 

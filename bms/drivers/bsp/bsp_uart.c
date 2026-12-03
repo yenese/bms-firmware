@@ -32,14 +32,14 @@ static bms_status_t start_receive(void)
     return hal_to_status(HAL_UART_Receive_IT(BSP_UART_DBG_HANDLE, &rx_byte, 1U));
 }
 
-bms_status_t uart_init(void)
+bms_status_t bsp_uart_init(void)
 {
     queue_init(&rx_queue);
 
     return start_receive();
 }
 
-bms_status_t uart_write(const uint8_t *data, uint16_t len)
+bms_status_t bsp_uart_write(const uint8_t *data, uint16_t len)
 {
     if ((NULL == data) || (0U == len))
     {
@@ -49,7 +49,7 @@ bms_status_t uart_write(const uint8_t *data, uint16_t len)
     return hal_to_status(HAL_UART_Transmit(BSP_UART_DBG_HANDLE, data, len, UART_TX_TIMEOUT_MS));
 }
 
-bms_status_t uart_write_str(const char *str)
+bms_status_t bsp_uart_write_str(const char *str)
 {
     size_t len;
 
@@ -64,10 +64,10 @@ bms_status_t uart_write_str(const char *str)
         return BMS_ERR_PARAM;
     }
 
-    return uart_write((const uint8_t *)str, (uint16_t)len);
+    return bsp_uart_write((const uint8_t *)str, (uint16_t)len);
 }
 
-uint16_t uart_read(uint8_t *buffer, uint16_t len)
+uint16_t bsp_uart_read(uint8_t *buffer, uint16_t len)
 {
     return queue_read_data(&rx_queue, buffer, len);
 }
