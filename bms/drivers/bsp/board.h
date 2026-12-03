@@ -17,6 +17,7 @@
 
 #define BSP_I2C_AFE_HANDLE         	   (&hi2c1)
 #define BSP_ADC_HANDLE                 (&hadc1)
+#define BSP_ADC_TIM_HANDLE             (&htim7)
 #define BSP_CAN_HANDLE                 (&hfdcan1)
 #define BSP_UART_DBG_HANDLE            (&huart1)
 #define BSP_TIM_BAL_HANDLE             (&htim1)
@@ -50,6 +51,15 @@
 
 #define BOARD_ADC_PACK_SENSE_CHANNEL    ADC_CHANNEL_1
 #define BOARD_ADC_INA_CHANNEL           ADC_CHANNEL_2
+
+#define ADC_DMA_IDX_PACK                0U
+#define ADC_DMA_IDX_CURRENT             1U
+#define ADC_DMA_IDX_VREFINT             2U
+#define ADC_DMA_CHANNEL_COUNT           3U
+
+#define ADC_CURRENT_MA_PER_PIN_MV       175U
+#define ADC_PACK_SCALE_NUM              2295U
+#define ADC_PACK_SCALE_DEN              100U
 
 #define BOARD_TIM_BAL_CHANNEL           TIM_CHANNEL_1
 
