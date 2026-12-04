@@ -12,6 +12,7 @@
 #include "adc.h"
 #include "fdcan.h"
 #include "i2c.h"
+#include "iwdg.h"
 #include "tim.h"
 #include "usart.h"
 
@@ -21,6 +22,7 @@
 #define BSP_CAN_HANDLE                 (&hfdcan1)
 #define BSP_UART_DBG_HANDLE            (&huart1)
 #define BSP_TIM_BAL_HANDLE             (&htim1)
+#define BSP_IWDG_HANDLE                (&hiwdg)
 
 #define LED_GREEN_PORT                  GPIOB
 #define LED_GREEN_PIN                   GPIO_PIN_10
@@ -66,5 +68,9 @@
 #define BOARD_AFE_CELL_INPUTS           { 1U, 2U, 3U, 4U, 5U, 6U, 7U, 16U }
 
 #define BOARD_AFE_SHUNT_UOHM            500U
+
+#define BSP_FLASH_BASE                  0x08040000UL
+#define BSP_FLASH_PAGE_SIZE             2048UL
+#define BSP_FLASH_PAGE_COUNT            128UL
 
 #endif /* BOARD_H */
