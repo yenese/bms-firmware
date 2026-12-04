@@ -6,6 +6,8 @@
  * Kimin ve ne zaman besleyeceği çağıranın işidir. bsp_iwdg_start() ikinci kez çağrılırsa ve
  * bsp_iwdg_feed() başlamadan çağrılırsa BMS_ERR_STATE döner. bsp_iwdg_caused_reset() IWDG reset
  * bayrağını okuyup bütün reset bayraklarını temizler, açılışta bir kez çağrılmalıdır.
+ * Başlatma bir kez denenir; MX_IWDG_Init içinden hata yoluyla yeniden çağrılırsa BMS_ERR_STATE döner
+ * (IWDG HAL_IWDG_Init'in ilk adımında başlamış olur).
  * Başlık HAL tipi içermez.
  */
 

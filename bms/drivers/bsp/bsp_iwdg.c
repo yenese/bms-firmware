@@ -1,6 +1,9 @@
 /** @file bsp_iwdg.c
  *
  * @brief IWDG başlatma ve besleme, HAL üzerinden. Başladı bilgisi dosya içi bayraktadır.
+ *
+ * Başlatma bir kez denenir; MX_IWDG_Init içinden hata yoluyla yeniden çağrılırsa BMS_ERR_STATE döner
+ * (IWDG HAL_IWDG_Init'in ilk adımında başlamış olur).
  */
 
 #include "bsp_iwdg.h"
@@ -27,8 +30,8 @@ bms_status_t bsp_iwdg_start(void)
 
     if (!started)
     {
-        MX_IWDG_Init();
         started = true;
+        MX_IWDG_Init();
         status = BMS_OK;
     }
     return status;

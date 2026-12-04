@@ -5,7 +5,8 @@
  * Zamanlayıcı tetiklemeli 1 ms tarama; alanlar ham 12 bit sayılardır, ölçekleme ve ortalama
  * çağıranın işidir. seq her tamamlanan taramada bir artar, time_ms örneğin alındığı zamandır (ms).
  * Son örnek 10 ms'den eskiyse okuma BMS_ERR_TIMEOUT, henüz örnek yoksa BMS_ERR_STATE döndürür ve
- * çıkışa yazmaz. bsp_adc_init yalnızca bir kez çağrılır.
+ * çıkışa yazmaz. bsp_adc_init yalnızca bir kez çağrılır. bsp_adc_set_callback ile kaydedilen
+ * fonksiyon DMA kesmesinde, her taramadan sonra çağrılır; NULL ile kaldırılır.
  */
 
 #ifndef BSP_ADC_H
@@ -28,6 +29,7 @@ typedef struct
 bms_status_t bsp_adc_init(void);
 
 bms_status_t bsp_adc_read_raw(adc_raw_t *raw);
+void bsp_adc_set_callback(void (*cb)(void));
 uint32_t bsp_adc_vdda_mv(uint16_t vrefint);
 
 #endif /* BSP_ADC_H */

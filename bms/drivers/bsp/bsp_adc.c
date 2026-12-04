@@ -4,6 +4,7 @@
  *
  * HAL'in dönüşüm tamamlama geri çağrısı buradadır; son örneği, sıra sayısını ve zamanını yazar.
  * Okuma, geri çağrıyla paylaşılan alanları kesmeleri kısa süre kapatarak tutarlı kopyalar.
+ * Kayıtlı bildirim fonksiyonu DMA kesmesinde, her taramadan sonra çağrılır; NULL ile kaldırılır.
  */
 
 #include <stdbool.h>
@@ -20,6 +21,7 @@ static volatile uint16_t latest_current;
 static volatile uint16_t latest_vrefint;
 static volatile uint32_t latest_seq;
 static volatile uint32_t latest_time_ms;
+static void (*volatile adc_cb)(void);
 static bool init_called;
 static bool started;
 
@@ -103,6 +105,11 @@ bms_status_t bsp_adc_read_raw(adc_raw_t *raw)
     return BMS_OK;
 }
 
+void bsp_adc_set_callback(void (*cb)(void))
+{
+    adc_cb = cb;
+}
+
 uint32_t bsp_adc_vdda_mv(uint16_t vrefint)
 {
     if (0U == vrefint)
@@ -114,6 +121,8 @@ uint32_t bsp_adc_vdda_mv(uint16_t vrefint)
 
 void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc)
 {
+    void (*cb)(void);
+
     if (BSP_ADC_HANDLE == hadc)
     {
         latest_pack = dma_buf[ADC_DMA_IDX_PACK];
@@ -121,5 +130,11 @@ void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc)
         latest_vrefint = dma_buf[ADC_DMA_IDX_VREFINT];
         latest_seq++;
         latest_time_ms = HAL_GetTick();
+
+        cb = adc_cb;
+        if (NULL != cb)
+        {
+            cb();
+        }
     }
 }
