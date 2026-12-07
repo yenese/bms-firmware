@@ -1,3 +1,52 @@
 # measurement — Ölçüm
 
-AFE'den (BQ76952) hücre gerilimleri, akım ve sıcaklıkları okur; CRC ve makullük kontrolü yapar; sonucu diğer modüllere verir.
+Ham ölçümü birime çevirir, kontrol eder ve iki çıktı yapısını doldurur. FreeRTOS ve HAL çağırmaz; kuyruk
+işini `system/` yapar. Karar vermez (koruma), SoC hesaplamaz (kestirim), CAN'e yazmaz, BQ alarmlarını yorumlamaz.
+
+## Arayüz (`measurement.h`)
+
+- `measurement_init()`: fail sayaçlarını ve `bq_ready`'yi sıfırlar; donanıma dokunmaz.
+- `measurement_adc_step(meas_adc_t *out)`: her 1 ms, ProtFast.
+- `measurement_bq_step(meas_bq_t *out)`: her ~63 ms, Afe. `out` NULL ise ikisi de hiçbir şey yapmaz.
+
+## Çıktılar
+
+| Yapı | Kaynak | İçerik |
+|---|---|---|
+| `meas_adc_t` | ADC (`bsp_adc`) | `current_ma`, `pack_mv`, `seq`, `time_ms`, `valid`, `fail_count` |
+| `meas_bq_t` | BQ76952 | 8 hücre mV, `stack_mv`, `current_ma` (CC2), `passed_charge_mah`, `passed_time_s`, `temp_dc[0]` iç, `temp_dc[1]` TS1, `time_ms`, `valid`, `fail_count` |
+
+Her çıktının tek yazanı vardır. `meas_bq_t.time_ms`'i measurement doldurmaz; `system.c` adımdan sonra
+`HAL_GetTick()` ile yazar (ADC örneğiyle aynı zaman tabanı).
+
+## Birimler ve işaret
+
+Gerilim mV, akım mA, sıcaklık 0,1 °C; hepsi tam sayı. Akım işareti içeride her yerde **şarj +, deşarj −**.
+ADC yolu (INA240) yalnızca deşarjı görür; şarjda `current_ma` 0 okunur. CAN'de "+ = deşarj" gerekirse çevirme
+Comms'ta yapılır.
+
+ADC hesabı (VDDA, VREFINT'ten): pin gerilimi mV'a bölünüp yuvarlanmaz; pay 4095 ölçeğinde taşınır.
+Akım = −(max(ham × VDDA − `ADC_CURRENT_OFFSET_MV` × 4095, 0) × `ADC_CURRENT_MA_PER_PIN_MV`) / 4095;
+paket = ham × VDDA × `ADC_PACK_SCALE_NUM` / (4095 × `ADC_PACK_SCALE_DEN`). Ara değerler 64 bit, tek bölme en sonda.
+
+## Geçersiz veri
+
+Son iyi değer yerine konmaz. Geçersiz turda ölçüm alanları 0, `valid = false`, `fail_count` bir artar
+(`UINT16_MAX`'ta doyar); geçerli turda `fail_count` 0. Hızlı yolda `seq`/`time_ms` ADC okunabildiyse yazılır.
+
+- Hızlı: ADC okuma hatası (yok/bayat), VDDA 0, akımın `int32_t`'ye ya da paket geriliminin `uint16_t`'ye sığmaması.
+- BQ: herhangi bir BQ okumasının `BMS_OK` dönmemesi (ilk hatada tur bırakılır). BQ init başarısızsa her turda
+  yeniden denenir; iletişim hatasında yeniden init yapılmaz.
+
+## BQ'dan her turda okunanlar
+
+8 hücre (`BOARD_AFE_CELL_INPUTS`, tek blok okuma), stack gerilimi, CC2 akımı, passed charge ve süresi, iç sıcaklık, TS1.
+
+## Yapılmayanlar
+
+Filtre/ortalama, makullük aralıkları, ADC ↔ BQ çapraz kontrolü, "kaç turdan sonra arıza" kararı, TS2/TS3, ADC
+sıfır noktası kalibrasyonu (`ADC_CURRENT_OFFSET_MV` şimdilik 0; kartta ölçülecek).
+
+## İlgili gereksinimler
+
+REQ-SW-003, REQ-SW-005, REQ-SW-010, REQ-SW-012, REQ-SW-019, REQ-PRT-012 (yalnızca bayat veri kısmı).

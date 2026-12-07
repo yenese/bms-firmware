@@ -59,6 +59,7 @@
 #define ADC_DMA_IDX_VREFINT             2U
 #define ADC_DMA_CHANNEL_COUNT           3U
 
+#define ADC_CURRENT_OFFSET_MV           0U
 #define ADC_CURRENT_MA_PER_PIN_MV       175U
 #define ADC_PACK_SCALE_NUM              2295U
 #define ADC_PACK_SCALE_DEN              100U

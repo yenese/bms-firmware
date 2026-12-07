@@ -2,11 +2,13 @@
  *
  * @brief Açılış sırası, yedi FreeRTOS görevinin statik oluşturulması, heartbeat ve IWDG besleme.
  *
- * Görevler tek tabloda tanımlıdır (öncelik: FreeRTOS numarası, yığın: word). Gövdeler şimdilik yalnızca
- * periyodunda döner; ProtFast ADC kesmesinin bildirimini bekler. ProtFast, Afe ve StateMachine her tur
- * sonunda Supervisor'a bit gönderir; Supervisor üç bit de geldiyse IWDG'yi besler. Bütün UART ve driver
- * init işleri ilk FreeRTOS çağrısından önce yapılır. Supervisor besleme yaptıkça heartbeat LED'ini
- * 1 Hz yakıp söndürür; görev takılırsa LED durur.
+ * Görevler ve tek elemanlı veri kutuları rtos_obj nesneleriyle tek dizide tutulur (öncelik:
+ * FreeRTOS numarası, yığın: word). ProtFast ADC kesmesinin bildirimiyle measurement_adc_step,
+ * Afe her 63 ms'de measurement_bq_step çalıştırır; sonuçlar mailbox'lara yazılır. ProtFast,
+ * Afe ve StateMachine her tur sonunda Supervisor'a bit gönderir (BQ arızası Afe'nin bitini
+ * engellemez); Supervisor üç bit de geldiyse IWDG'yi besler. Bütün UART ve driver init işleri
+ * ile measurement_init ilk FreeRTOS çağrısından önce yapılır. Supervisor besleme yaptıkça
+ * heartbeat LED'ini 1 Hz yakıp söndürür; görev takılırsa LED durur.
  */
 
 #include <stdbool.h>
@@ -15,11 +17,14 @@
 #include <stdio.h>
 
 #include "FreeRTOS.h"
+#include "queue.h"
 #include "task.h"
 
 #include "main.h"
 #include "system.h"
+#include "rtos_obj.h"
 #include "bms_status.h"
+#include "measurement.h"
 #include "bsp_adc.h"
 #include "bsp_flash.h"
 #include "bsp_gpio.h"
@@ -59,16 +64,24 @@
 
 #define MSG_LEN 48U
 
-typedef struct
+typedef enum
 {
-    const char *name;
-    TaskFunction_t fn;
-    UBaseType_t priority;
-    uint32_t stack_words;
-    StackType_t *stack;
-    StaticTask_t *tcb;
-    TaskHandle_t *handle;
-} task_def_t;
+    TASK_PROTFAST = 0,
+    TASK_STATE,
+    TASK_AFE,
+    TASK_ESTIMATION,
+    TASK_COMMS,
+    TASK_STORAGE,
+    TASK_SUPERVISOR,
+    TASK_COUNT
+} task_id_t;
+
+typedef enum
+{
+    MB_ADC = 0,
+    MB_BQ,
+    MB_COUNT
+} mailbox_id_t;
 
 static StackType_t protfast_stack[PROTFAST_STACK_WORDS];
 static StackType_t state_stack[STATE_STACK_WORDS];
@@ -78,21 +91,8 @@ static StackType_t comms_stack[COMMS_STACK_WORDS];
 static StackType_t storage_stack[STORAGE_STACK_WORDS];
 static StackType_t supervisor_stack[SUPERVISOR_STACK_WORDS];
 
-static StaticTask_t protfast_tcb;
-static StaticTask_t state_tcb;
-static StaticTask_t afe_tcb;
-static StaticTask_t estimation_tcb;
-static StaticTask_t comms_tcb;
-static StaticTask_t storage_tcb;
-static StaticTask_t supervisor_tcb;
-
-static TaskHandle_t protfast_handle;
-static TaskHandle_t state_handle;
-static TaskHandle_t afe_handle;
-static TaskHandle_t estimation_handle;
-static TaskHandle_t comms_handle;
-static TaskHandle_t storage_handle;
-static TaskHandle_t supervisor_handle;
+static uint8_t adc_mb_storage[sizeof(meas_adc_t)];
+static uint8_t bq_mb_storage[sizeof(meas_bq_t)];
 
 static void protfast_task(void *arg);
 static void state_task(void *arg);
@@ -102,28 +102,36 @@ static void comms_task(void *arg);
 static void storage_task(void *arg);
 static void supervisor_task(void *arg);
 
-static const task_def_t tasks[] =
+static rtos_task_t tasks[TASK_COUNT] =
 {
-    { "ProtFast",     protfast_task,   PROTFAST_PRIORITY,   PROTFAST_STACK_WORDS,   protfast_stack,   &protfast_tcb,   &protfast_handle },
-    { "StateMachine", state_task,      STATE_PRIORITY,      STATE_STACK_WORDS,      state_stack,      &state_tcb,      &state_handle },
-    { "Afe",          afe_task,        AFE_PRIORITY,        AFE_STACK_WORDS,        afe_stack,        &afe_tcb,        &afe_handle },
-    { "Estimation",   estimation_task, ESTIMATION_PRIORITY, ESTIMATION_STACK_WORDS, estimation_stack, &estimation_tcb, &estimation_handle },
-    { "Comms",        comms_task,      COMMS_PRIORITY,      COMMS_STACK_WORDS,      comms_stack,      &comms_tcb,      &comms_handle },
-    { "Storage",      storage_task,    STORAGE_PRIORITY,    STORAGE_STACK_WORDS,    storage_stack,    &storage_tcb,    &storage_handle },
-    { "Supervisor",   supervisor_task, SUPERVISOR_PRIORITY, SUPERVISOR_STACK_WORDS, supervisor_stack, &supervisor_tcb, &supervisor_handle }
+    [TASK_PROTFAST]   = { .name = "ProtFast",     .fn = protfast_task,   .priority = PROTFAST_PRIORITY,   .stack_words = PROTFAST_STACK_WORDS,   .stack = protfast_stack },
+    [TASK_STATE]      = { .name = "StateMachine", .fn = state_task,      .priority = STATE_PRIORITY,      .stack_words = STATE_STACK_WORDS,      .stack = state_stack },
+    [TASK_AFE]        = { .name = "Afe",          .fn = afe_task,        .priority = AFE_PRIORITY,        .stack_words = AFE_STACK_WORDS,        .stack = afe_stack },
+    [TASK_ESTIMATION] = { .name = "Estimation",   .fn = estimation_task, .priority = ESTIMATION_PRIORITY, .stack_words = ESTIMATION_STACK_WORDS, .stack = estimation_stack },
+    [TASK_COMMS]      = { .name = "Comms",        .fn = comms_task,      .priority = COMMS_PRIORITY,      .stack_words = COMMS_STACK_WORDS,      .stack = comms_stack },
+    [TASK_STORAGE]    = { .name = "Storage",      .fn = storage_task,    .priority = STORAGE_PRIORITY,    .stack_words = STORAGE_STACK_WORDS,    .stack = storage_stack },
+    [TASK_SUPERVISOR] = { .name = "Supervisor",   .fn = supervisor_task, .priority = SUPERVISOR_PRIORITY, .stack_words = SUPERVISOR_STACK_WORDS, .stack = supervisor_stack }
 };
 
-#define TASK_COUNT (sizeof(tasks) / sizeof(tasks[0]))
+static rtos_mailbox_t mailboxes[MB_COUNT] =
+{
+    [MB_ADC] = { .storage = adc_mb_storage, .item_size = sizeof(meas_adc_t) },
+    [MB_BQ]  = { .storage = bq_mb_storage,  .item_size = sizeof(meas_bq_t) }
+};
 
 static void protfast_task(void *arg)
 {
+    meas_adc_t adc;
+
     (void)arg;
 
     for (;;)
     {
         if (0U != ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(PROTFAST_TIMEOUT_MS)))
         {
-            (void)xTaskNotify(supervisor_handle, HB_PROTFAST, eSetBits);
+            measurement_adc_step(&adc);
+            (void)xQueueOverwrite(mailboxes[MB_ADC].handle, &adc);
+            (void)xTaskNotify(tasks[TASK_SUPERVISOR].handle, HB_PROTFAST, eSetBits);
         }
     }
 }
@@ -138,13 +146,14 @@ static void state_task(void *arg)
     for (;;)
     {
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(STATE_PERIOD_MS));
-        (void)xTaskNotify(supervisor_handle, HB_STATE, eSetBits);
+        (void)xTaskNotify(tasks[TASK_SUPERVISOR].handle, HB_STATE, eSetBits);
     }
 }
 
 static void afe_task(void *arg)
 {
     TickType_t last_wake;
+    meas_bq_t bq;
 
     (void)arg;
     last_wake = xTaskGetTickCount();
@@ -152,7 +161,10 @@ static void afe_task(void *arg)
     for (;;)
     {
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(AFE_PERIOD_MS));
-        (void)xTaskNotify(supervisor_handle, HB_AFE, eSetBits);
+        measurement_bq_step(&bq);
+        bq.time_ms = HAL_GetTick();
+        (void)xQueueOverwrite(mailboxes[MB_BQ].handle, &bq);
+        (void)xTaskNotify(tasks[TASK_SUPERVISOR].handle, HB_AFE, eSetBits);
     }
 }
 
@@ -231,11 +243,11 @@ static void adc_isr(void)
 {
     BaseType_t woken = pdFALSE;
 
-    if (NULL == protfast_handle)
+    if (NULL == tasks[TASK_PROTFAST].handle)
     {
         return;
     }
-    vTaskNotifyGiveFromISR(protfast_handle, &woken);
+    vTaskNotifyGiveFromISR(tasks[TASK_PROTFAST].handle, &woken);
     portYIELD_FROM_ISR(woken);
 }
 
@@ -263,6 +275,7 @@ void system_start(void)
     uart_status = bsp_uart_init();
     adc_status = bsp_adc_init();
     flash_status = bsp_flash_init();
+    measurement_init();
 
     if (BMS_OK == uart_status)
     {
@@ -275,11 +288,17 @@ void system_start(void)
         report_init_error("flash", flash_status);
     }
 
+    for (i = 0U; i < MB_COUNT; i++)
+    {
+        if (BMS_OK != rtos_mailbox_init(&mailboxes[i]))
+        {
+            system_halt();
+        }
+    }
+
     for (i = 0U; i < TASK_COUNT; i++)
     {
-        *tasks[i].handle = xTaskCreateStatic(tasks[i].fn, tasks[i].name, tasks[i].stack_words, NULL,
-                                             tasks[i].priority, tasks[i].stack, tasks[i].tcb);
-        if (NULL == *tasks[i].handle)
+        if (BMS_OK != rtos_task_create(&tasks[i]))
         {
             system_halt();
         }
