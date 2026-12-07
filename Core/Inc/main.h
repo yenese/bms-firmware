@@ -61,8 +61,8 @@ void Error_Handler(void);
 #define PACK_SENSE_GPIO_Port GPIOA
 #define INA_ADC_Pin GPIO_PIN_1
 #define INA_ADC_GPIO_Port GPIOA
-#define LED_OK_Pin GPIO_PIN_10
-#define LED_OK_GPIO_Port GPIOB
+#define LED_HEARTHBEAT_Pin GPIO_PIN_10
+#define LED_HEARTHBEAT_GPIO_Port GPIOB
 #define LED_FAULT_Pin GPIO_PIN_11
 #define LED_FAULT_GPIO_Port GPIOB
 #define FAULT_MCU_Pin GPIO_PIN_6

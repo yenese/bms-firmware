@@ -24,8 +24,8 @@
 #define BSP_TIM_BAL_HANDLE             (&htim1)
 #define BSP_IWDG_HANDLE                (&hiwdg)
 
-#define LED_GREEN_PORT                  GPIOB
-#define LED_GREEN_PIN                   GPIO_PIN_10
+#define LED_HEARTBEAT_PORT              GPIOB
+#define LED_HEARTBEAT_PIN               GPIO_PIN_10
 #define LED_RED_PORT                    GPIOB
 #define LED_RED_PIN                     GPIO_PIN_11
 

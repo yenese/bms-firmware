@@ -25,7 +25,9 @@ Gövdelerde şimdilik iş yok; her görevin ayrı fonksiyonu var, uygulama modü
 ProtFast, Afe, StateMachine her tur sonunda Supervisor'a kendi bitini gönderir (`xTaskNotify`, `eSetBits`).
 ProtFast, ADC bildirimi zaman aşımına uğradıysa (5 ms, tarama gelmedi) bit göndermez. Supervisor ilk iş
 `bsp_iwdg_start()` çağırır (başarısızsa `system_halt()`), sonra 100 ms'de bir bitleri beklemesiz okuyup
-temizler; üç bit de varsa `bsp_iwdg_feed()`, yoksa beslemez ve IWDG resetler.
+temizler; üç bit de varsa `bsp_iwdg_feed()`, yoksa beslemez ve IWDG resetler. Besleme yapılan her 5. turda
+(500 ms) heartbeat LED'i (`LED_HEARTBEAT`, PB10, CubeMX etiketi `LED_OK`) `bsp_led_toggle()` ile değişir: 1 Hz.
+Besleme yapılmayan turda LED'e dokunulmaz; görev takılırsa LED durur.
 
 ## ADC kesme köprüsü
 

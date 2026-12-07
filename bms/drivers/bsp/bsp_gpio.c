@@ -14,8 +14,8 @@ typedef struct
 
 static const pin_map_t led_map[LED_COUNT] =
 {
-    [LED_GREEN] = { LED_GREEN_PORT, LED_GREEN_PIN },
-    [LED_RED]   = { LED_RED_PORT,   LED_RED_PIN }
+    [LED_HEARTBEAT] = { LED_HEARTBEAT_PORT, LED_HEARTBEAT_PIN },
+    [LED_RED]       = { LED_RED_PORT,       LED_RED_PIN }
 };
 
 static const pin_map_t fet_map[FET_COUNT] =

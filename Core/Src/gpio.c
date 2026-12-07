@@ -56,7 +56,7 @@ void MX_GPIO_Init(void)
   __HAL_RCC_GPIOD_CLK_ENABLE();
 
   /*Configure GPIO pin Output Level */
-  HAL_GPIO_WritePin(GPIOB, LED_OK_Pin|LED_FAULT_Pin, GPIO_PIN_RESET);
+  HAL_GPIO_WritePin(GPIOB, LED_HEARTHBEAT_Pin|LED_FAULT_Pin, GPIO_PIN_RESET);
 
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(GPIOC, MCU_EN_Pin|CHG_EN_Pin|PRECHG_EN_Pin|MCU_LATCH_RST_Pin
@@ -114,8 +114,8 @@ void MX_GPIO_Init(void)
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
 
-  /*Configure GPIO pins : LED_OK_Pin LED_FAULT_Pin */
-  GPIO_InitStruct.Pin = LED_OK_Pin|LED_FAULT_Pin;
+  /*Configure GPIO pins : LED_HEARTHBEAT_Pin LED_FAULT_Pin */
+  GPIO_InitStruct.Pin = LED_HEARTHBEAT_Pin|LED_FAULT_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;

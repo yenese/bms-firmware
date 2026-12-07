@@ -13,7 +13,7 @@
 
 typedef enum
 {
-    LED_GREEN,
+    LED_HEARTBEAT,
     LED_RED,
     LED_COUNT
 } led_t;

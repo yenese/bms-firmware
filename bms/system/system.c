@@ -5,7 +5,8 @@
  * Görevler tek tabloda tanımlıdır (öncelik: FreeRTOS numarası, yığın: word). Gövdeler şimdilik yalnızca
  * periyodunda döner; ProtFast ADC kesmesinin bildirimini bekler. ProtFast, Afe ve StateMachine her tur
  * sonunda Supervisor'a bit gönderir; Supervisor üç bit de geldiyse IWDG'yi besler. Bütün UART ve driver
- * init işleri ilk FreeRTOS çağrısından önce yapılır.
+ * init işleri ilk FreeRTOS çağrısından önce yapılır. Supervisor besleme yaptıkça heartbeat LED'ini
+ * 1 Hz yakıp söndürür; görev takılırsa LED durur.
  */
 
 #include <stdbool.h>
@@ -21,6 +22,7 @@
 #include "bms_status.h"
 #include "bsp_adc.h"
 #include "bsp_flash.h"
+#include "bsp_gpio.h"
 #include "bsp_iwdg.h"
 #include "bsp_uart.h"
 
@@ -47,6 +49,8 @@
 #define COMMS_PERIOD_MS          100U
 #define STORAGE_PERIOD_MS        100U
 #define SUPERVISOR_PERIOD_MS     100U
+
+#define HEARTBEAT_LED_DIV        5U
 
 #define HB_PROTFAST (1UL << 0)
 #define HB_AFE      (1UL << 1)
@@ -195,6 +199,7 @@ static void supervisor_task(void *arg)
 {
     TickType_t last_wake;
     uint32_t bits;
+    uint32_t hb_count = 0U;
 
     (void)arg;
     if (BMS_OK != bsp_iwdg_start())
@@ -212,6 +217,12 @@ static void supervisor_task(void *arg)
         if (HB_ALL == (bits & HB_ALL))
         {
             (void)bsp_iwdg_feed();
+            hb_count++;
+            if (hb_count >= HEARTBEAT_LED_DIV)
+            {
+                hb_count = 0U;
+                bsp_led_toggle(LED_HEARTBEAT);
+            }
         }
     }
 }
