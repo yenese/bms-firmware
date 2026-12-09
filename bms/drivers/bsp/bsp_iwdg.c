@@ -50,7 +50,7 @@ bms_status_t bsp_iwdg_feed(void)
 
 bool bsp_iwdg_caused_reset(void)
 {
-    bool caused = (0U != __HAL_RCC_GET_FLAG(RCC_FLAG_IWDGRST));
+    bool caused = (__HAL_RCC_GET_FLAG(RCC_FLAG_IWDGRST) != 0U);
 
     __HAL_RCC_CLEAR_RESET_FLAGS();
     return caused;

@@ -7,11 +7,12 @@ HAL veya FreeRTOS başlığı içermez, SIL için bilgisayarda da derlenir.
 
 | Dosya | İçerik | REQ |
 |---|---|---|
-| `bms_types.h` | Fiziksel büyüklük tipleri (aşağıdaki tablo) ve `BMS_CELLS_IN_SERIES` (8, 8S1P) | REQ-SW-012, REQ-SW-013, REQ-SW-026, REQ-COM-008, REQ-SYS-001 |
+| `bms_types.h` | Fiziksel büyüklük tipleri (aşağıdaki tablo), `BMS_CELLS_IN_SERIES` (8, 8S1P; hücre sayısının tek kaynağı) ve hücre kaydı `bms_cell_t` (`id` 0xC1–0xC8, değerleri `board.h`'ta, `afe_input`, `voltage_mv`, `voltage_time_ms`, `voltage_valid`, `soc`, `soh`; tablo `system/pack_cells`'te, K-27) | REQ-SW-012, REQ-SW-013, REQ-SW-026, REQ-COM-008, REQ-SYS-001 |
 | `bms_status.h` | Tek hata tipi `bms_status_t` | REQ-SW-010, REQ-SW-003, REQ-SW-017, REQ-SW-025, REQ-PRT-012 |
+| `bms_limits.h` | Katman 1 koruma eşikleri ve gecikmeleri (`LIM_*`, kod birimleriyle; taslak, ekip onayı bekliyor) | REQ-PRT-008, REQ-PRT-010, REQ-PRT-012 |
 | `byte_queue.h/.c` | Bayt halka tamponu `queue_t` (256 B, kapasite 255; tek yazan, tek okuyan, kilitsiz); hata ayıklama UART'ı için | yok (geliştirme aracı, K-17) |
 
-Eşikler (OV/UV/OT vb.) henüz burada değil; çoğu TBD (AS-01).
+Eşikler `bms_limits.h`'de, taslak değerlerle (AS-01 bekliyor).
 
 ## Birimler (K-05)
 

@@ -34,7 +34,7 @@ bms_status_t bsp_flash_init(void)
 {
     bms_status_t status = BMS_ERR_STATE;
 
-    if (0U != (FLASH->OPTR & FLASH_OPTR_DBANK))
+    if ((FLASH->OPTR & FLASH_OPTR_DBANK) != 0U)
     {
         ready = true;
         status = BMS_OK;
@@ -63,7 +63,7 @@ bms_status_t bsp_flash_erase(uint32_t page)
 
     bms_status_t status = hal_to_status(HAL_FLASH_Unlock());
 
-    if (BMS_OK == status)
+    if (status == BMS_OK)
     {
         __HAL_FLASH_CLEAR_FLAG(FLASH_FLAG_ALL_ERRORS);
         status = hal_to_status(HAL_FLASHEx_Erase(&init, &page_error));
@@ -78,8 +78,8 @@ bms_status_t bsp_flash_write(uint32_t offset, const uint8_t *data, uint32_t len)
     {
         return BMS_ERR_STATE;
     }
-    if ((NULL == data) || (0U == len) ||
-        (0U != (offset % FLASH_DW_SIZE)) || (0U != (len % FLASH_DW_SIZE)) ||
+    if ((data == NULL) || (len == 0U) ||
+        ((offset % FLASH_DW_SIZE) != 0U) || ((len % FLASH_DW_SIZE) != 0U) ||
         !range_ok(offset, len))
     {
         return BMS_ERR_PARAM;
@@ -87,11 +87,11 @@ bms_status_t bsp_flash_write(uint32_t offset, const uint8_t *data, uint32_t len)
 
     bms_status_t status = hal_to_status(HAL_FLASH_Unlock());
 
-    if (BMS_OK == status)
+    if (status == BMS_OK)
     {
         __HAL_FLASH_CLEAR_FLAG(FLASH_FLAG_ALL_ERRORS);
 
-        for (uint32_t i = 0U; (i < len) && (BMS_OK == status); i += FLASH_DW_SIZE)
+        for (uint32_t i = 0U; (i < len) && (status == BMS_OK); i += FLASH_DW_SIZE)
         {
             uint64_t dw;
 
@@ -110,7 +110,7 @@ bms_status_t bsp_flash_read(uint32_t offset, uint8_t *buffer, uint32_t len)
     {
         return BMS_ERR_STATE;
     }
-    if ((NULL == buffer) || (0U == len) || !range_ok(offset, len))
+    if ((buffer == NULL) || (len == 0U) || !range_ok(offset, len))
     {
         return BMS_ERR_PARAM;
     }
@@ -128,9 +128,9 @@ bool bsp_flash_nmi(void)
 
     uint32_t eccr = FLASH->ECCR;
 
-    if ((0U != (eccr & FLASH_ECCR_ECCD)) &&
-        (0U != (eccr & FLASH_ECCR_BK_ECC)) &&
-        (0U == (eccr & FLASH_ECCR_SYSF_ECC)))
+    if (((eccr & FLASH_ECCR_ECCD) != 0U) &&
+        ((eccr & FLASH_ECCR_BK_ECC) != 0U) &&
+        ((eccr & FLASH_ECCR_SYSF_ECC) == 0U))
     {
         __HAL_FLASH_CLEAR_FLAG(FLASH_FLAG_ECCD);
         ecc_error = true;

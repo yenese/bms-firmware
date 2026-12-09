@@ -4,7 +4,9 @@
  *
  * Görevler ve tek elemanlı veri kutuları rtos_obj nesneleriyle tek dizide tutulur (öncelik:
  * FreeRTOS numarası, yığın: word). ProtFast ADC kesmesinin bildirimiyle measurement_adc_step,
- * Afe her 63 ms'de measurement_bq_step çalıştırır; sonuçlar mailbox'lara yazılır. ProtFast,
+ * Afe her 63 ms'de measurement_bq_step çalıştırır; ProtFast bildirim gelmese de 5 ms sonunda aynı
+ * adımı koşturur (ADC durması sensör arızası olarak görülür). Her step'ten sonra protection_*_step
+ * çağrılır; ölçümler ve arıza maskeleri mailbox'lara yazılır. ProtFast,
  * Afe ve StateMachine her tur sonunda Supervisor'a bit gönderir (BQ arızası Afe'nin bitini
  * engellemez); Supervisor üç bit de geldiyse IWDG'yi besler. Bütün UART ve driver init işleri
  * ile measurement_init ilk FreeRTOS çağrısından önce yapılır. Supervisor besleme yaptıkça
@@ -22,9 +24,11 @@
 
 #include "main.h"
 #include "system.h"
+#include "pack_cells.h"
 #include "rtos_obj.h"
 #include "bms_status.h"
 #include "measurement.h"
+#include "protection.h"
 #include "bsp_adc.h"
 #include "bsp_flash.h"
 #include "bsp_gpio.h"
@@ -80,6 +84,8 @@ typedef enum
 {
     MB_ADC = 0,
     MB_BQ,
+    MB_PROT_ADC,
+    MB_PROT_BQ,
     MB_COUNT
 } mailbox_id_t;
 
@@ -93,6 +99,8 @@ static StackType_t supervisor_stack[SUPERVISOR_STACK_WORDS];
 
 static uint8_t adc_mb_storage[sizeof(meas_adc_t)];
 static uint8_t bq_mb_storage[sizeof(meas_bq_t)];
+static uint8_t prot_adc_mb_storage[sizeof(prot_faults_t)];
+static uint8_t prot_bq_mb_storage[sizeof(prot_faults_t)];
 
 static void protfast_task(void *arg);
 static void state_task(void *arg);
@@ -116,23 +124,30 @@ static rtos_task_t tasks[TASK_COUNT] =
 static rtos_mailbox_t mailboxes[MB_COUNT] =
 {
     [MB_ADC] = { .storage = adc_mb_storage, .item_size = sizeof(meas_adc_t) },
-    [MB_BQ]  = { .storage = bq_mb_storage,  .item_size = sizeof(meas_bq_t) }
+    [MB_BQ]  = { .storage = bq_mb_storage,  .item_size = sizeof(meas_bq_t) },
+    [MB_PROT_ADC] = { .storage = prot_adc_mb_storage, .item_size = sizeof(prot_faults_t) },
+    [MB_PROT_BQ]  = { .storage = prot_bq_mb_storage,  .item_size = sizeof(prot_faults_t) }
 };
 
 static void protfast_task(void *arg)
 {
     meas_adc_t adc;
+    prot_faults_t faults = 0U;
 
     (void)arg;
 
     for (;;)
     {
-        if (0U != ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(PROTFAST_TIMEOUT_MS)))
+        (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(PROTFAST_TIMEOUT_MS));
+        measurement_adc_step(&adc);
+        if (adc.time_ms == 0U)
         {
-            measurement_adc_step(&adc);
-            (void)xQueueOverwrite(mailboxes[MB_ADC].handle, &adc);
-            (void)xTaskNotify(tasks[TASK_SUPERVISOR].handle, HB_PROTFAST, eSetBits);
+            adc.time_ms = HAL_GetTick();
         }
+        protection_adc_step(&adc, &faults);
+        (void)xQueueOverwrite(mailboxes[MB_ADC].handle, &adc);
+        (void)xQueueOverwrite(mailboxes[MB_PROT_ADC].handle, &faults);
+        (void)xTaskNotify(tasks[TASK_SUPERVISOR].handle, HB_PROTFAST, eSetBits);
     }
 }
 
@@ -146,6 +161,7 @@ static void state_task(void *arg)
     for (;;)
     {
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(STATE_PERIOD_MS));
+
         (void)xTaskNotify(tasks[TASK_SUPERVISOR].handle, HB_STATE, eSetBits);
     }
 }
@@ -154,6 +170,7 @@ static void afe_task(void *arg)
 {
     TickType_t last_wake;
     meas_bq_t bq;
+    prot_faults_t faults = 0U;
 
     (void)arg;
     last_wake = xTaskGetTickCount();
@@ -163,7 +180,10 @@ static void afe_task(void *arg)
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(AFE_PERIOD_MS));
         measurement_bq_step(&bq);
         bq.time_ms = HAL_GetTick();
+        protection_bq_step(&bq, &faults);
+        (void)pack_cells_write_voltages_all(bq.cell_mv, bq.time_ms, bq.valid);
         (void)xQueueOverwrite(mailboxes[MB_BQ].handle, &bq);
+        (void)xQueueOverwrite(mailboxes[MB_PROT_BQ].handle, &faults);
         (void)xTaskNotify(tasks[TASK_SUPERVISOR].handle, HB_AFE, eSetBits);
     }
 }
@@ -214,7 +234,7 @@ static void supervisor_task(void *arg)
     uint32_t hb_count = 0U;
 
     (void)arg;
-    if (BMS_OK != bsp_iwdg_start())
+    if (bsp_iwdg_start() != BMS_OK)
     {
         system_halt();
     }
@@ -226,7 +246,7 @@ static void supervisor_task(void *arg)
 
         bits = 0U;
         (void)xTaskNotifyWait(0U, HB_ALL, &bits, 0U);
-        if (HB_ALL == (bits & HB_ALL))
+        if ((bits & HB_ALL) == HB_ALL)
         {
             (void)bsp_iwdg_feed();
             hb_count++;
@@ -243,7 +263,7 @@ static void adc_isr(void)
 {
     BaseType_t woken = pdFALSE;
 
-    if (NULL == tasks[TASK_PROTFAST].handle)
+    if (tasks[TASK_PROTFAST].handle == NULL)
     {
         return;
     }
@@ -255,7 +275,7 @@ static void report_init_error(const char *name, bms_status_t status)
 {
     char msg[MSG_LEN];
 
-    if (BMS_OK != status)
+    if (status != BMS_OK)
     {
         (void)snprintf(msg, sizeof(msg), "%s init hata: %d\r\n", name, (int)status);
         (void)bsp_uart_write_str(msg);
@@ -276,8 +296,9 @@ void system_start(void)
     adc_status = bsp_adc_init();
     flash_status = bsp_flash_init();
     measurement_init();
+    protection_init();
 
-    if (BMS_OK == uart_status)
+    if (uart_status == BMS_OK)
     {
         (void)bsp_uart_write_str("BMS acilis\r\n");
         if (iwdg_reset)
@@ -288,9 +309,14 @@ void system_start(void)
         report_init_error("flash", flash_status);
     }
 
+    if (pack_cells_init() != BMS_OK)
+    {
+        system_halt();
+    }
+
     for (i = 0U; i < MB_COUNT; i++)
     {
-        if (BMS_OK != rtos_mailbox_init(&mailboxes[i]))
+        if (rtos_mailbox_init(&mailboxes[i]) != BMS_OK)
         {
             system_halt();
         }
@@ -298,7 +324,7 @@ void system_start(void)
 
     for (i = 0U; i < TASK_COUNT; i++)
     {
-        if (BMS_OK != rtos_task_create(&tasks[i]))
+        if (rtos_task_create(&tasks[i]) != BMS_OK)
         {
             system_halt();
         }

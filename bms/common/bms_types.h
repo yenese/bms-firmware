@@ -11,12 +11,14 @@
  * | bms_time_ms_t     | uint32_t   | zaman damgası, açılıştan beri ms        |
  * | bms_soc_t         | float      | SoC, 0-1 (yalnızca kestirim)            |
  * | bms_soh_t         | float      | SoH, 0-1 (yalnızca kestirim)            |
+ * | bms_cell_t        | struct     | hücre: id, afe_input, gerilim + zaman + geçerlilik, soc, soh |
  *
  */
 
 #ifndef BMS_TYPES_H
 #define BMS_TYPES_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #define BMS_CELLS_IN_SERIES  (8u)
@@ -31,5 +33,16 @@ typedef uint32_t bms_time_ms_t;
 
 typedef float bms_soc_t;
 typedef float bms_soh_t;
+
+typedef struct
+{
+    uint8_t       id;
+    uint8_t       afe_input;
+    bms_cell_mv_t voltage_mv;
+    bms_time_ms_t voltage_time_ms;
+    bool          voltage_valid;
+    bms_soc_t     soc;
+    bms_soh_t     soh;
+} bms_cell_t;
 
 #endif /* BMS_TYPES_H */

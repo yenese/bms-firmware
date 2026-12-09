@@ -44,6 +44,8 @@ Sonucu "Sonuç" sütununa tarihle yaz.
 | 23 | **ADC 1 ms'de tetikleniyor mu?** | TIM7 TRGO + DMA zinciri kart olmadan denenmedi | 1 s içinde `seq` ≈ 1000 artıyor mu; `bsp_adc_read_raw` `BMS_ERR_TIMEOUT` vermiyor mu | Artmıyorsa TIM7/ADC/DMA ayarları kontrol edilir | |
 | 24 | **Akımın sıfır noktası (INA241 offset)** | Kart ve şönt toleransına bağlı | Akım yokken `current` ham değerini birkaç saniye kaydet | Offset sabit mi, açılışta mı ölçülecek → measurement kalibrasyon kararı | |
 | 25 | **Paket gerilimi ve akım ölçeği** | `board.h` ölçek sabitleri şemadan hesaplandı | Multimetre/akım kaynağıyla karşılaştır | `ADC_PACK_SCALE_*`, `ADC_CURRENT_MA_PER_PIN_MV` düzeltilir | |
+| 38 | **Akım yolu nerede doyuyor?** | Pin tam skalası ~577 A ediyor ama INA çıkışı beslemesine bağlı olarak daha erken doyar | Akım kaynağıyla (ya da INA girişine gerilim vererek) akımı artır, ADC ham değerinin artmayı bıraktığı noktayı bul | Anlık aşırı akım eşiği (100 A, K-26) doyma noktasının altında kalmalı; değilse eşik ya da ölçek değişir | |
+| 39 | **Katman 2 eşiği yazılım açıkken nasıl ölçülür?** | Yazılım 100 A'de 1 ms'de keser, Katman 2 102,4 A'de; akım yavaşça artırılırsa önce yazılım keser, Katman 2'nin eşiği görülmez. Toleranslar yüzünden 100–105 A'de hangisinin önce keseceği de belli değil | Katman 2 eşiğini 1 ms'den kısa akım darbeleriyle ölç (yazılım iki örnek göremez) ya da yalnızca bu test için anlık aşırı akımı kapatan test sürümü kullan; ayrıca ADC'nin okuduğu akımı referans ölçümle karşılaştır | Katman 2 gerçek eşiği 100 A'e çok yakın ya da altındaysa yazılım eşiği ve K-26 tolerans notu yeniden konuşulur | |
 
 ## Dengeleme PWM (`drivers/bsp/bsp_pwm`)
 

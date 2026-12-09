@@ -66,7 +66,30 @@
 
 #define BOARD_TIM_BAL_CHANNEL           TIM_CHANNEL_1
 
-#define BOARD_AFE_CELL_INPUTS           { 1U, 2U, 3U, 4U, 5U, 6U, 7U, 16U }
+/* Hücre ID'si ve BQ76952 hücre girişi. ID'nin son hanesi paketteki sıra:
+ * 0xC1 = en alttaki hücre (paket eksi), 0xC8 = en üstteki. */
+#define BOARD_CELL_1_ID                 0xC1U
+#define BOARD_CELL_1_AFE_INPUT          1U      /* VC1  */
+#define BOARD_CELL_2_ID                 0xC2U
+#define BOARD_CELL_2_AFE_INPUT          2U      /* VC2  */
+#define BOARD_CELL_3_ID                 0xC3U
+#define BOARD_CELL_3_AFE_INPUT          3U      /* VC3  */
+#define BOARD_CELL_4_ID                 0xC4U
+#define BOARD_CELL_4_AFE_INPUT          4U      /* VC4  */
+#define BOARD_CELL_5_ID                 0xC5U
+#define BOARD_CELL_5_AFE_INPUT          5U      /* VC5  */
+#define BOARD_CELL_6_ID                 0xC6U
+#define BOARD_CELL_6_AFE_INPUT          6U      /* VC6  */
+#define BOARD_CELL_7_ID                 0xC7U
+#define BOARD_CELL_7_AFE_INPUT          7U      /* VC7  */
+#define BOARD_CELL_8_ID                 0xC8U
+#define BOARD_CELL_8_AFE_INPUT          16U     /* VC16 */
+
+#define BOARD_CELL_IDS                  { BOARD_CELL_1_ID, BOARD_CELL_2_ID, BOARD_CELL_3_ID, BOARD_CELL_4_ID, \
+                                          BOARD_CELL_5_ID, BOARD_CELL_6_ID, BOARD_CELL_7_ID, BOARD_CELL_8_ID }
+#define BOARD_AFE_CELL_INPUTS           { BOARD_CELL_1_AFE_INPUT, BOARD_CELL_2_AFE_INPUT, BOARD_CELL_3_AFE_INPUT, \
+                                          BOARD_CELL_4_AFE_INPUT, BOARD_CELL_5_AFE_INPUT, BOARD_CELL_6_AFE_INPUT, \
+                                          BOARD_CELL_7_AFE_INPUT, BOARD_CELL_8_AFE_INPUT }
 
 #define BOARD_AFE_SHUNT_UOHM            500U
 

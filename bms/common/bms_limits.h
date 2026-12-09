@@ -1,0 +1,51 @@
+/** @file bms_limits.h
+ *
+ * @brief Katman 1 koruma eşikleri ve gecikmeleri (taslak, ekip onayı bekliyor).
+ *
+ * Değerler kod birimlerindedir: gerilim mV, akım mA, sıcaklık 0,1 °C, süre ms, I²t kovası mA²·ms.
+ * Hücre ve paket deneyleri tamamlanana kadar kesinleşmiş sayılmaz. "TRIP" kesme eşiği, "CLEAR"
+ * toparlanma eşiğidir. Gecikmeler yalnızca kesme içindir: eşiğin aşıldığı kesintisiz süre dolunca bit konur;
+ * bitme gecikmesi yoktur, ölçüm toparlanma eşiğine gelince bit hemen kalkar.
+ */
+
+#ifndef BMS_LIMITS_H
+#define BMS_LIMITS_H
+
+#include <stdint.h>
+
+#define LIM_CELL_OV_TRIP_MV            3650       /* hücre üst gerilim kesme: 3,65 V */
+#define LIM_CELL_OV_CLEAR_MV           3450       /* üst gerilim toparlanma: 3,45 V */
+#define LIM_CELL_UV_TRIP_MV            2500       /* hücre alt gerilim kesme: 2,50 V */
+#define LIM_CELL_UV_CLEAR_MV           2900       /* alt gerilim toparlanma: 2,90 V */
+
+#define LIM_CHG_TEMP_LOW_TRIP_DC       0          /* şarjda düşük sıcaklık kesme: 0 °C */
+#define LIM_CHG_TEMP_LOW_CLEAR_DC      30         /* toparlanma: +3 °C */
+#define LIM_CHG_TEMP_HIGH_TRIP_DC      450        /* şarjda yüksek sıcaklık kesme: +45 °C */
+#define LIM_CHG_TEMP_HIGH_CLEAR_DC     400        /* toparlanma: +40 °C */
+
+#define LIM_DSG_TEMP_LOW_TRIP_DC       (-300)     /* deşarjda düşük sıcaklık kesme: −30 °C */
+#define LIM_DSG_TEMP_LOW_CLEAR_DC      (-250)     /* toparlanma: −25 °C */
+#define LIM_DSG_TEMP_HIGH_TRIP_DC      550        /* deşarjda yüksek sıcaklık kesme: +55 °C */
+#define LIM_DSG_TEMP_HIGH_CLEAR_DC     500        /* toparlanma: +50 °C */
+
+#define LIM_VOLT_TEMP_TRIP_DELAY_MS    1000U      /* gerilim ve sıcaklık: eşik 1 s aşılınca bit */
+
+#define LIM_CHG_OC_TRIP_MA             10500      /* şarj aşırı akımı kesme: 10,5 A */
+#define LIM_CHG_OC_TRIP_DELAY_MS       1000U      /* şarj aşırı akımı: 1 s aşılınca bit */
+#define LIM_CHG_OC_CLEAR_MA            10000      /* şarj aşırı akımı toparlanma: 10 A */
+
+#define LIM_CHG_DIRECTION_MA           100        /* bu akımın üstü "şarj ediliyor" sayılır: 0,1 A */
+#define LIM_CHG_TIMEOUT_MS             5400000U   /* şarj zaman aşımı: 90 dk */
+
+#define LIM_I2T_CONTINUOUS_MA          50000      /* hücrenin sürekli kaldırdığı akım: 50 A */
+#define LIM_I2T_TRIP_MA2_MS            (INT64_C(75000) * INT64_C(1000000000)) /* I²t kovası kesme: 75 000 A²s */
+#define LIM_I2T_CLEAR_MA2_MS           (LIM_I2T_TRIP_MA2_MS / 2) /* I²t toparlanma: kovanın yarısı */
+#define LIM_I2T_MAX_DT_MS              10U        /* iki ADC ölçümü arası en çok bu kadar sayılır */
+
+#define LIM_INST_OC_MA                 100000     /* anlık aşırı akım: 100 A ve üstü */
+#define LIM_INST_OC_DELAY_MS           1U         /* 1 ms = 2 ardışık ADC ölçümü */
+
+#define LIM_BQ_FAULT_MS                1000U      /* BQ verisi 1 s boyunca geçersizse arıza */
+#define LIM_ADC_FAULT_MS               100U       /* ADC verisi 100 ms boyunca geçersizse arıza */
+
+#endif /* BMS_LIMITS_H */

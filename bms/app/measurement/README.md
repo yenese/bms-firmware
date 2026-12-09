@@ -6,15 +6,17 @@ işini `system/` yapar. Karar vermez (koruma), SoC hesaplamaz (kestirim), CAN'e 
 ## Arayüz (`measurement.h`)
 
 - `measurement_init()`: fail sayaçlarını ve `bq_ready`'yi sıfırlar; donanıma dokunmaz.
-- `measurement_adc_step(meas_adc_t *out)`: her 1 ms, ProtFast.
-- `measurement_bq_step(meas_bq_t *out)`: her ~63 ms, Afe. `out` NULL ise ikisi de hiçbir şey yapmaz.
+- `measurement_adc_step(meas_adc_t *adc_data)`: her 1 ms, ProtFast.
+- `measurement_bq_step(meas_bq_t *bq_data)`: her ~63 ms, Afe. Parametre NULL ise ikisi de hiçbir şey yapmaz.
 
 ## Çıktılar
 
 | Yapı | Kaynak | İçerik |
 |---|---|---|
-| `meas_adc_t` | ADC (`bsp_adc`) | `current_ma`, `pack_mv`, `seq`, `time_ms`, `valid`, `fail_count` |
-| `meas_bq_t` | BQ76952 | 8 hücre mV, `stack_mv`, `current_ma` (CC2), `passed_charge_mah`, `passed_time_s`, `temp_dc[0]` iç, `temp_dc[1]` TS1, `time_ms`, `valid`, `fail_count` |
+| `meas_adc_t` | ADC (`bsp_adc`) | `current_ma`, `pack_n_mv`, `seq`, `time_ms`, `valid` |
+| `meas_bq_t` | BQ76952 | 8 hücre mV, `stack_mv`, `current_ma` (CC2), `passed_charge_mah`, `passed_time_s`, `temp_dc[MEAS_TEMP_INT]` (0) iç, `temp_dc[MEAS_TEMP_TS1]` (1) TS1, `time_ms`, `valid` |
+
+`pack_n_mv` PA0 bölücüsünün (R26/R27) ölçtüğü PACK_N düğüm gerilimidir, paket gerilimi değildir (FET'ler açıkken ~0 V); paket gerilimi BQ'nun `stack_mv`'sidir.
 
 Her çıktının tek yazanı vardır. `meas_bq_t.time_ms`'i measurement doldurmaz; `system.c` adımdan sonra
 `HAL_GetTick()` ile yazar (ADC örneğiyle aynı zaman tabanı).
@@ -27,14 +29,15 @@ Comms'ta yapılır.
 
 ADC hesabı (VDDA, VREFINT'ten): pin gerilimi mV'a bölünüp yuvarlanmaz; pay 4095 ölçeğinde taşınır.
 Akım = −(max(ham × VDDA − `ADC_CURRENT_OFFSET_MV` × 4095, 0) × `ADC_CURRENT_MA_PER_PIN_MV`) / 4095;
-paket = ham × VDDA × `ADC_PACK_SCALE_NUM` / (4095 × `ADC_PACK_SCALE_DEN`). Ara değerler 64 bit, tek bölme en sonda.
+PACK_N = ham × VDDA × `ADC_PACK_SCALE_NUM` / (4095 × `ADC_PACK_SCALE_DEN`). Ara değerler 64 bit, tek bölme en sonda.
 
 ## Geçersiz veri
 
-Son iyi değer yerine konmaz. Geçersiz turda ölçüm alanları 0, `valid = false`, `fail_count` bir artar
-(`UINT16_MAX`'ta doyar); geçerli turda `fail_count` 0. Hızlı yolda `seq`/`time_ms` ADC okunabildiyse yazılır.
+Son iyi değer yerine konmaz. Geçersiz turda ölçüm alanları 0, `valid = false`. Hızlı yolda `seq`/`time_ms` ADC
+okunabildiyse yazılır. Kaç süredir geçersiz olduğunu protection `time_ms` ile kendisi sayar (Yunus, 2026-12-08;
+eski `fail_count` kaldırıldı).
 
-- Hızlı: ADC okuma hatası (yok/bayat), VDDA 0, akımın `int32_t`'ye ya da paket geriliminin `uint16_t`'ye sığmaması.
+- Hızlı: ADC okuma hatası (yok/bayat), VDDA 0, akımın `int32_t`'ye ya da PACK_N geriliminin `uint16_t`'ye sığmaması.
 - BQ: herhangi bir BQ okumasının `BMS_OK` dönmemesi (ilk hatada tur bırakılır). BQ init başarısızsa her turda
   yeniden denenir; iletişim hatasında yeniden init yapılmaz.
 

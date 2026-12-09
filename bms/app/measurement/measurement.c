@@ -27,28 +27,18 @@ static const uint8_t cell_inputs[MEAS_CELL_COUNT] = BOARD_AFE_CELL_INPUTS;
 
 static bq76952_dev_t dev;
 static bool bq_ready;
-static uint16_t adc_fail_count;
-static uint16_t bq_fail_count;
 
-static void count_fail(uint16_t *count)
-{
-    if (*count < UINT16_MAX)
-    {
-        (*count)++;
-    }
-}
-
-static bool convert_adc(const adc_raw_t *raw, bms_ma_t *current_ma, bms_pack_mv_t *pack_mv)
+static bool convert_adc(const adc_raw_t *raw, bms_ma_t *current_ma, bms_pack_mv_t *pack_n_mv)
 {
     uint32_t vdda;
     uint64_t num;
     uint64_t off;
     uint64_t above;
     uint64_t ma;
-    uint64_t pack;
+    uint64_t pack_n;
 
     vdda = bsp_adc_vdda_mv(raw->vrefint);
-    if (0U == vdda)
+    if (vdda == 0U)
     {
         return false;
     }
@@ -62,130 +52,116 @@ static bool convert_adc(const adc_raw_t *raw, bms_ma_t *current_ma, bms_pack_mv_
         return false;
     }
 
-    pack = ((uint64_t)raw->pack * vdda * ADC_PACK_SCALE_NUM) / ((uint64_t)ADC_FULL_SCALE_COUNTS * ADC_PACK_SCALE_DEN);
-    if (pack > PACK_MV_MAX)
+    pack_n = ((uint64_t)raw->pack * vdda * ADC_PACK_SCALE_NUM) / ((uint64_t)ADC_FULL_SCALE_COUNTS * ADC_PACK_SCALE_DEN);
+    if (pack_n > PACK_MV_MAX)
     {
         return false;
     }
 
     *current_ma = -(bms_ma_t)ma;
-    *pack_mv = (bms_pack_mv_t)pack;
+    *pack_n_mv = (bms_pack_mv_t)pack_n;
     return true;
 }
 
-static bms_status_t read_bq(meas_bq_t *a)
+static bms_status_t read_bq(meas_bq_t *bq_data)
 {
     bms_status_t st;
 
-    st = bq76952_read_all_cells_mv(&dev, cell_inputs, a->cell_mv, MEAS_CELL_COUNT);
-    if (BMS_OK != st)
+    st = bq76952_read_all_cells_mv(&dev, cell_inputs, bq_data->cell_mv, MEAS_CELL_COUNT);
+    if (st != BMS_OK)
     {
         return st;
     }
 
-    st = bq76952_read_stack_mv(&dev, &a->stack_mv);
-    if (BMS_OK != st)
+    st = bq76952_read_stack_mv(&dev, &bq_data->stack_mv);
+    if (st != BMS_OK)
     {
         return st;
     }
 
-    st = bq76952_read_current_ma(&dev, &a->current_ma);
-    if (BMS_OK != st)
+    st = bq76952_read_current_ma(&dev, &bq_data->current_ma);
+    if (st != BMS_OK)
     {
         return st;
     }
 
-    st = bq76952_read_passed_charge(&dev, &a->passed_charge_mah, &a->passed_time_s);
-    if (BMS_OK != st)
+    st = bq76952_read_passed_charge(&dev, &bq_data->passed_charge_mah, &bq_data->passed_time_s);
+    if (st != BMS_OK)
     {
         return st;
     }
 
-    st = bq76952_read_temp(&dev, BQ76952_TEMP_INT, &a->temp_dc[0]);
-    if (BMS_OK != st)
+    st = bq76952_read_temp(&dev, BQ76952_TEMP_INT, &bq_data->temp_dc[MEAS_TEMP_INT]);
+    if (st != BMS_OK)
     {
         return st;
     }
 
-    return bq76952_read_temp(&dev, BQ76952_TEMP_TS1, &a->temp_dc[1]);
+    return bq76952_read_temp(&dev, BQ76952_TEMP_TS1, &bq_data->temp_dc[MEAS_TEMP_TS1]);
 }
 
 void measurement_init(void)
 {
     (void)memset(&dev, 0, sizeof(dev));
     bq_ready = false;
-    adc_fail_count = 0U;
-    bq_fail_count = 0U;
 }
 
-void measurement_adc_step(meas_adc_t *out)
+void measurement_adc_step(meas_adc_t *adc_data)
 {
     adc_raw_t raw;
     bms_ma_t current_ma = 0;
-    bms_pack_mv_t pack_mv = 0U;
+    bms_pack_mv_t pack_n_mv = 0U;
     bool ok = false;
 
-    if (NULL == out)
+    if (adc_data == NULL)
     {
         return;
     }
 
-    (void)memset(out, 0, sizeof(*out));
+    (void)memset(adc_data, 0, sizeof(*adc_data));
 
-    if (BMS_OK == bsp_adc_read_raw(&raw))
+    if (bsp_adc_read_raw(&raw) == BMS_OK)
     {
-        out->seq = raw.seq;
-        out->time_ms = raw.time_ms;
-        ok = convert_adc(&raw, &current_ma, &pack_mv);
+        adc_data->seq = raw.seq;
+        adc_data->time_ms = raw.time_ms;
+        ok = convert_adc(&raw, &current_ma, &pack_n_mv);
     }
 
     if (ok)
     {
-        out->current_ma = current_ma;
-        out->pack_mv = pack_mv;
-        out->valid = true;
-        adc_fail_count = 0U;
+        adc_data->current_ma = current_ma;
+        adc_data->pack_n_mv = pack_n_mv;
+        adc_data->valid = true;
     }
-    else
-    {
-        count_fail(&adc_fail_count);
-    }
-    out->fail_count = adc_fail_count;
 }
 
-void measurement_bq_step(meas_bq_t *out)
+void measurement_bq_step(meas_bq_t *bq_data)
 {
-    meas_bq_t tmp;
     bool ok = false;
 
-    if (NULL == out)
+    if (bq_data == NULL)
     {
         return;
     }
 
-    (void)memset(&tmp, 0, sizeof(tmp));
+    (void)memset(bq_data, 0, sizeof(*bq_data));
 
     if (!bq_ready)
     {
-        bq_ready = (BMS_OK == bq76952_init(&dev));
+        bq_ready = (bq76952_init(&dev) == BMS_OK);
     }
 
     if (bq_ready)
     {
-        ok = (BMS_OK == read_bq(&tmp));
+        ok = (read_bq(bq_data) == BMS_OK);
     }
 
     if (ok)
     {
-        tmp.valid = true;
-        bq_fail_count = 0U;
+        bq_data->valid = true;
     }
     else
     {
-        (void)memset(&tmp, 0, sizeof(tmp));
-        count_fail(&bq_fail_count);
+        (void)memset(bq_data, 0, sizeof(*bq_data));
     }
-    tmp.fail_count = bq_fail_count;
-
-    *out = tmp;
 }

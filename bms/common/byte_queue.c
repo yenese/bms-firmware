@@ -16,7 +16,7 @@ static uint16_t next_index(uint16_t index)
 
 void queue_init(queue_t *self)
 {
-    if (NULL != self)
+    if (self != NULL)
     {
         self->head = 0U;
         self->tail = 0U;
@@ -27,7 +27,7 @@ uint16_t queue_write_data(queue_t *self, const uint8_t *data, uint16_t len)
 {
     uint16_t count = 0U;
 
-    if ((NULL == self) || (NULL == data))
+    if ((self == NULL) || (data == NULL))
     {
         return 0U;
     }
@@ -52,7 +52,7 @@ uint16_t queue_read_data(queue_t *self, uint8_t *buffer, uint16_t len)
 {
     uint16_t count = 0U;
 
-    if ((NULL == self) || (NULL == buffer))
+    if ((self == NULL) || (buffer == NULL))
     {
         return 0U;
     }

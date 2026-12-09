@@ -1,6 +1,6 @@
 /** @file bsp_gpio.c
  *
- * @brief GPIO erişimi, HAL üzerinden. Enum -> port/pin eşlemesi tablolardadır.
+ * @brief GPIO erişimi (çıkışlar ve ham pin okuma), HAL üzerinden. Enum -> port/pin eşlemesi tablolardadır.
  */
 
 #include "bsp_gpio.h"
@@ -18,6 +18,12 @@ static const pin_map_t led_map[LED_COUNT] =
     [LED_RED]       = { LED_RED_PORT,       LED_RED_PIN }
 };
 
+static const pin_map_t pin_map[PIN_COUNT] =
+{
+    [PIN_L2_FAULT] = { L2_FAULT_PORT, L2_FAULT_PIN },
+    [PIN_BQ_ALERT] = { BQ_ALERT_PORT, BQ_ALERT_PIN }
+};
+
 static const pin_map_t fet_map[FET_COUNT] =
 {
     [FET_DSG]    = { FET_DSG_PORT,    FET_DSG_PIN },
@@ -32,7 +38,7 @@ static void write_pin(const pin_map_t *map, bool on)
 
 static bool read_high(const pin_map_t *map)
 {
-    return (GPIO_PIN_SET == HAL_GPIO_ReadPin(map->port, map->pin));
+    return (HAL_GPIO_ReadPin(map->port, map->pin) == GPIO_PIN_SET);
 }
 
 void bsp_led_on(led_t led)
@@ -84,4 +90,15 @@ bool bsp_fet_is_on(fet_t fet)
         on = read_high(&fet_map[fet]);
     }
     return on;
+}
+
+uint8_t bsp_pin_read(pin_t pin)
+{
+    uint8_t level = 0U;
+
+    if (pin < PIN_COUNT)
+    {
+        level = read_high(&pin_map[pin]) ? 1U : 0U;
+    }
+    return level;
 }

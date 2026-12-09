@@ -19,7 +19,7 @@ static bms_status_t hal_to_status(HAL_StatusTypeDef hal)
 
 bool bsp_pwm_is_on(void)
 {
-    return (HAL_TIM_CHANNEL_STATE_BUSY == HAL_TIM_GetChannelState(BSP_TIM_BAL_HANDLE, BOARD_TIM_BAL_CHANNEL));
+    return (HAL_TIM_GetChannelState(BSP_TIM_BAL_HANDLE, BOARD_TIM_BAL_CHANNEL) == HAL_TIM_CHANNEL_STATE_BUSY);
 }
 
 bms_status_t bsp_pwm_on(void)

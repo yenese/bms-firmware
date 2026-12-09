@@ -47,20 +47,20 @@ bms_status_t bsp_adc_init(void)
     init_called = true;
 
     status = hal_to_status(HAL_ADCEx_Calibration_Start(BSP_ADC_HANDLE, ADC_SINGLE_ENDED));
-    if (BMS_OK != status)
+    if (status != BMS_OK)
     {
         return status;
     }
 
     status = hal_to_status(HAL_ADC_Start_DMA(BSP_ADC_HANDLE, (uint32_t *)dma_buf, ADC_DMA_CHANNEL_COUNT));
-    if (BMS_OK != status)
+    if (status != BMS_OK)
     {
         return status;
     }
 
     latest_time_ms = HAL_GetTick();
     status = hal_to_status(HAL_TIM_Base_Start(BSP_ADC_TIM_HANDLE));
-    if (BMS_OK == status)
+    if (status == BMS_OK)
     {
         started = true;
     }
@@ -73,7 +73,7 @@ bms_status_t bsp_adc_read_raw(adc_raw_t *raw)
     uint32_t primask;
     uint32_t age_ms;
 
-    if (NULL == raw)
+    if (raw == NULL)
     {
         return BMS_ERR_PARAM;
     }
@@ -96,7 +96,7 @@ bms_status_t bsp_adc_read_raw(adc_raw_t *raw)
     {
         return BMS_ERR_TIMEOUT;
     }
-    if (0U == copy.seq)
+    if (copy.seq == 0U)
     {
         return BMS_ERR_STATE;
     }
@@ -112,7 +112,7 @@ void bsp_adc_set_callback(void (*cb)(void))
 
 uint32_t bsp_adc_vdda_mv(uint16_t vrefint)
 {
-    if (0U == vrefint)
+    if (vrefint == 0U)
     {
         return 0U;
     }
@@ -123,7 +123,7 @@ void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc)
 {
     void (*cb)(void);
 
-    if (BSP_ADC_HANDLE == hadc)
+    if (hadc == BSP_ADC_HANDLE)
     {
         latest_pack = dma_buf[ADC_DMA_IDX_PACK];
         latest_current = dma_buf[ADC_DMA_IDX_CURRENT];
@@ -132,7 +132,7 @@ void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc)
         latest_time_ms = HAL_GetTick();
 
         cb = adc_cb;
-        if (NULL != cb)
+        if (cb != NULL)
         {
             cb();
         }

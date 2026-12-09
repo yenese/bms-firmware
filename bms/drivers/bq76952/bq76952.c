@@ -39,7 +39,7 @@ static uint8_t crc8(uint8_t init, const uint8_t *data, uint8_t len)
         crc ^= data[i];
         for (bit = 0U; bit < 8U; bit++)
         {
-            if (0U != (crc & 0x80U))
+            if ((crc & 0x80U) != 0U)
             {
                 crc = (uint8_t)((uint8_t)(crc << 1) ^ 0x07U);
             }
@@ -107,7 +107,7 @@ static bms_status_t reg_write(const bq76952_dev_t *self, uint8_t reg, const uint
     uint8_t crc;
     uint8_t i;
 
-    if ((NULL == self) || (NULL == data) || (0U == len) || (len > BQ76952_REG_MAX))
+    if ((self == NULL) || (data == NULL) || (len == 0U) || (len > BQ76952_REG_MAX))
     {
         return BMS_ERR_PARAM;
     }
@@ -141,7 +141,7 @@ static bms_status_t wait_echo(const bq76952_dev_t *self, uint16_t subcmd)
     for (i = 0U; i < BQ76952_WAIT_TRIES; i++)
     {
         st = bq76952_cmd_read(self, BQ76952_CMD_SUBCMD, echo, 2U);
-        if (BMS_OK != st)
+        if (st != BMS_OK)
         {
             return st;
         }
@@ -160,12 +160,12 @@ static bms_status_t read_cfgupdate(const bq76952_dev_t *self, bool *on)
     bms_status_t st;
 
     st = bq76952_cmd_read(self, BQ76952_CMD_BATTERY_STATUS, &status, 1U);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
 
-    *on = (0U != (status & BQ76952_BATTERY_STATUS_CFGUPDATE));
+    *on = ((status & BQ76952_BATTERY_STATUS_CFGUPDATE) != 0U);
     return BMS_OK;
 }
 
@@ -178,7 +178,7 @@ static bms_status_t wait_cfgupdate(const bq76952_dev_t *self, bool want)
     for (i = 0U; i < BQ76952_WAIT_TRIES; i++)
     {
         st = read_cfgupdate(self, &on);
-        if (BMS_OK != st)
+        if (st != BMS_OK)
         {
             return st;
         }
@@ -196,7 +196,7 @@ static bms_status_t exit_cfgupdate(const bq76952_dev_t *self)
     bms_status_t st;
 
     st = bq76952_subcmd(self, BQ76952_SUBCMD_EXIT_CFGUPDATE);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
@@ -211,7 +211,7 @@ static bms_status_t probe_crc(bq76952_dev_t *self)
 
     self->crc_on = true;
     st = bq76952_cmd_read(self, BQ76952_CMD_BATTERY_STATUS, status, 2U);
-    if (BMS_ERR_CRC == st)
+    if (st == BMS_ERR_CRC)
     {
         self->crc_on = false;
     }
@@ -225,11 +225,11 @@ static bms_status_t check_device(const bq76952_dev_t *self)
     bms_status_t st;
 
     st = bq76952_read_device_number(self, &id);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
-    if (BQ76952_DEVICE_NUMBER_ID != id)
+    if (id != BQ76952_DEVICE_NUMBER_ID)
     {
         return BMS_ERR_STATE;
     }
@@ -242,7 +242,7 @@ static bms_status_t detect_mode(bq76952_dev_t *self)
     bms_status_t st;
 
     st = probe_crc(self);
-    if ((BMS_OK != st) && (BMS_ERR_CRC != st))
+    if ((st != BMS_OK) && (st != BMS_ERR_CRC))
     {
         return st;
     }
@@ -256,7 +256,7 @@ static bms_status_t wait_crc_mode(bq76952_dev_t *self)
 
     for (i = 0U; i < BQ76952_WAIT_TRIES; i++)
     {
-        if (BMS_OK == probe_crc(self))
+        if (probe_crc(self) == BMS_OK)
         {
             return BMS_OK;
         }
@@ -271,13 +271,13 @@ static bms_status_t read_userv_mv(const bq76952_dev_t *self, uint8_t cmd, bms_pa
     int32_t v;
     bms_status_t st;
 
-    if (NULL == mv)
+    if (mv == NULL)
     {
         return BMS_ERR_PARAM;
     }
 
     st = bq76952_cmd_read(self, cmd, raw, 2U);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
@@ -305,7 +305,7 @@ bms_status_t bq76952_cmd_read(const bq76952_dev_t *self, uint8_t cmd, uint8_t *b
     uint8_t i;
     bms_status_t st;
 
-    if ((NULL == self) || (NULL == buf) || (0U == len) || (len > BQ76952_XFER_BUF_SIZE))
+    if ((self == NULL) || (buf == NULL) || (len == 0U) || (len > BQ76952_XFER_BUF_SIZE))
     {
         return BMS_ERR_PARAM;
     }
@@ -316,7 +316,7 @@ bms_status_t bq76952_cmd_read(const bq76952_dev_t *self, uint8_t cmd, uint8_t *b
     }
 
     st = bsp_i2c_read_reg(&self->i2c, cmd, raw, (uint16_t)(2U * len));
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
@@ -373,25 +373,25 @@ bms_status_t bq76952_subcmd_read(const bq76952_dev_t *self, uint16_t subcmd, uin
     uint8_t i;
     bms_status_t st;
 
-    if ((NULL == self) || (NULL == buf) || (0U == len) || (len > BQ76952_XFER_BUF_SIZE))
+    if ((self == NULL) || (buf == NULL) || (len == 0U) || (len > BQ76952_XFER_BUF_SIZE))
     {
         return BMS_ERR_PARAM;
     }
 
     st = bq76952_subcmd(self, subcmd);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
 
     st = wait_echo(self, subcmd);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
 
     st = bq76952_cmd_read(self, BQ76952_CMD_XFER_LEN, &xfer_len, 1U);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
@@ -406,13 +406,13 @@ bms_status_t bq76952_subcmd_read(const bq76952_dev_t *self, uint16_t subcmd, uin
     blk_len = (uint8_t)(xfer_len - BQ76952_XFER_OVERHEAD);
 
     st = bq76952_cmd_read(self, BQ76952_CMD_XFER_BUF, blk, blk_len);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
 
     st = bq76952_cmd_read(self, BQ76952_CMD_XFER_CHECKSUM, &checksum, 1U);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
@@ -436,7 +436,7 @@ bms_status_t bq76952_subcmd_write(const bq76952_dev_t *self, uint16_t subcmd, co
     uint8_t i;
     bms_status_t st;
 
-    if ((NULL == self) || (NULL == data) || (0U == len) || (len > BQ76952_XFER_BUF_SIZE))
+    if ((self == NULL) || (data == NULL) || (len == 0U) || (len > BQ76952_XFER_BUF_SIZE))
     {
         return BMS_ERR_PARAM;
     }
@@ -449,7 +449,7 @@ bms_status_t bq76952_subcmd_write(const bq76952_dev_t *self, uint16_t subcmd, co
     }
 
     st = reg_write(self, BQ76952_CMD_SUBCMD, tx, (uint8_t)(len + 2U));
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
@@ -465,13 +465,13 @@ bms_status_t bq76952_read_device_number(const bq76952_dev_t *self, uint16_t *id)
     uint8_t raw[2];
     bms_status_t st;
 
-    if (NULL == id)
+    if (id == NULL)
     {
         return BMS_ERR_PARAM;
     }
 
     st = bq76952_subcmd_read(self, BQ76952_SUBCMD_DEVICE_NUMBER, raw, 2U);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
@@ -510,52 +510,52 @@ static bms_status_t write_board_config(const bq76952_dev_t *self)
     bms_status_t st;
 
     st = dm_write16(self, BQ76952_DM_VCELL_MODE, BQ76952_VCELL_MODE_VALUE);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
     st = dm_write8(self, BQ76952_DM_FET_OPTIONS, BQ76952_FET_OPTIONS_VALUE);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
     st = dm_write8(self, BQ76952_DM_CHG_PUMP_CONTROL, BQ76952_CHG_PUMP_CONTROL_VALUE);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
     st = dm_write8(self, BQ76952_DM_REG12_CONFIG, BQ76952_REG12_CONFIG_VALUE);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
     st = dm_write8(self, BQ76952_DM_ALERT_PIN_CONFIG, BQ76952_ALERT_PIN_CONFIG_VALUE);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
     st = dm_write8(self, BQ76952_DM_TS1_CONFIG, BQ76952_TS_CONFIG_VALUE);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
     st = dm_write8(self, BQ76952_DM_TS2_CONFIG, BQ76952_TS_CONFIG_VALUE);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
     st = dm_write8(self, BQ76952_DM_TS3_CONFIG, BQ76952_TS_CONFIG_VALUE);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
     st = dm_write_f32(self, BQ76952_DM_CC_GAIN, cc_gain);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
     st = dm_write_f32(self, BQ76952_DM_CAPACITY_GAIN, cc_gain * BQ76952_CAPACITY_GAIN_FACTOR);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
@@ -569,7 +569,7 @@ bms_status_t bq76952_init(bq76952_dev_t *self)
     bool in_cfgupdate = false;
     bms_status_t st;
 
-    if (NULL == self)
+    if (self == NULL)
     {
         return BMS_ERR_PARAM;
     }
@@ -580,90 +580,90 @@ bms_status_t bq76952_init(bq76952_dev_t *self)
     self->crc_on = false;
 
     st = detect_mode(self);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
 
     st = read_cfgupdate(self, &in_cfgupdate);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
     if (in_cfgupdate)
     {
         st = exit_cfgupdate(self);
-        if (BMS_OK != st)
+        if (st != BMS_OK)
         {
             return st;
         }
         st = detect_mode(self);
-        if (BMS_OK != st)
+        if (st != BMS_OK)
         {
             return st;
         }
     }
 
     st = bq76952_subcmd(self, BQ76952_SUBCMD_SET_CFGUPDATE);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
     st = wait_cfgupdate(self, true);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
 
     value = BQ76952_COMM_TYPE_I2C_FAST_CRC;
     st = bq76952_subcmd_write(self, BQ76952_DM_COMM_TYPE, &value, 1U);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
 
     st = bq76952_subcmd_read(self, BQ76952_DM_DA_CONFIG, &value, 1U);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
     value = (uint8_t)((value & (uint8_t)(~BQ76952_DA_USER_AMPS_MASK)) | BQ76952_DA_USER_AMPS_10MA
                       | BQ76952_DA_USER_VOLTS_CV);
     st = bq76952_subcmd_write(self, BQ76952_DM_DA_CONFIG, &value, 1U);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
 
     st = write_board_config(self);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
 
     st = exit_cfgupdate(self);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
 
     st = wait_crc_mode(self);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         self->crc_on = false;
         st = bq76952_subcmd(self, BQ76952_SUBCMD_SWAP_COMM_MODE);
-        if (BMS_OK != st)
+        if (st != BMS_OK)
         {
             return st;
         }
         st = wait_crc_mode(self);
-        if (BMS_OK != st)
+        if (st != BMS_OK)
         {
             return st;
         }
     }
 
-    if (BMS_OK != check_device(self))
+    if (check_device(self) != BMS_OK)
     {
         return BMS_ERR_COMM;
     }
@@ -677,13 +677,13 @@ bms_status_t bq76952_read_cell_mv(const bq76952_dev_t *self, uint8_t cell, bms_c
     int32_t v;
     bms_status_t st;
 
-    if ((NULL == mv) || (cell < 1U) || (cell > BQ76952_CELL_COUNT))
+    if ((mv == NULL) || (cell < 1U) || (cell > BQ76952_CELL_COUNT))
     {
         return BMS_ERR_PARAM;
     }
 
     st = bq76952_cmd_read(self, (uint8_t)(BQ76952_CMD_CELL1_VOLTAGE + (2U * (cell - 1U))), raw, 2U);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
@@ -706,7 +706,7 @@ bms_status_t bq76952_read_all_cells_mv(const bq76952_dev_t *self, const uint8_t 
     uint8_t i;
     bms_status_t st;
 
-    if ((NULL == inputs) || (NULL == mv) || (0U == count) || (count > BQ76952_CELL_COUNT))
+    if ((inputs == NULL) || (mv == NULL) || (count == 0U) || (count > BQ76952_CELL_COUNT))
     {
         return BMS_ERR_PARAM;
     }
@@ -720,7 +720,7 @@ bms_status_t bq76952_read_all_cells_mv(const bq76952_dev_t *self, const uint8_t 
     }
 
     st = bq76952_cmd_read(self, BQ76952_CMD_CELL1_VOLTAGE, raw, (uint8_t)(2U * BQ76952_CELL_COUNT));
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
@@ -758,13 +758,13 @@ bms_status_t bq76952_read_current_ma(const bq76952_dev_t *self, bms_ma_t *ma)
     uint8_t raw[2];
     bms_status_t st;
 
-    if (NULL == ma)
+    if (ma == NULL)
     {
         return BMS_ERR_PARAM;
     }
 
     st = bq76952_cmd_read(self, BQ76952_CMD_CC2_CURRENT, raw, 2U);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
@@ -778,13 +778,13 @@ bms_status_t bq76952_read_current_avg_ma(const bq76952_dev_t *self, bms_ma_t *ma
     uint8_t raw[BQ76952_DASTATUS5_LEN];
     bms_status_t st;
 
-    if (NULL == ma)
+    if (ma == NULL)
     {
         return BMS_ERR_PARAM;
     }
 
     st = bq76952_subcmd_read(self, BQ76952_SUBCMD_DASTATUS5, raw, BQ76952_DASTATUS5_LEN);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
@@ -799,13 +799,13 @@ bms_status_t bq76952_read_passed_charge(const bq76952_dev_t *self, int32_t *char
     int32_t q;
     bms_status_t st;
 
-    if ((NULL == charge_mah) || (NULL == time_s))
+    if ((charge_mah == NULL) || (time_s == NULL))
     {
         return BMS_ERR_PARAM;
     }
 
     st = bq76952_subcmd_read(self, BQ76952_SUBCMD_DASTATUS6, raw, BQ76952_DASTATUS6_LEN);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
@@ -833,7 +833,7 @@ bms_status_t bq76952_read_temp(const bq76952_dev_t *self, bq76952_temp_t sensor,
     int32_t v;
     bms_status_t st;
 
-    if (NULL == t)
+    if (t == NULL)
     {
         return BMS_ERR_PARAM;
     }
@@ -848,7 +848,7 @@ bms_status_t bq76952_read_temp(const bq76952_dev_t *self, bq76952_temp_t sensor,
     }
 
     st = bq76952_cmd_read(self, cmd, raw, 2U);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
@@ -868,13 +868,13 @@ bms_status_t bq76952_read_alarm_status(const bq76952_dev_t *self, uint16_t *stat
     uint8_t raw[2];
     bms_status_t st;
 
-    if (NULL == status)
+    if (status == NULL)
     {
         return BMS_ERR_PARAM;
     }
 
     st = bq76952_cmd_read(self, BQ76952_CMD_ALARM_STATUS, raw, 2U);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
@@ -898,13 +898,13 @@ bms_status_t bq76952_read_safety(const bq76952_dev_t *self, bq76952_safety_t *s)
     uint8_t raw[BQ76952_SAFETY_LEN];
     bms_status_t st;
 
-    if (NULL == s)
+    if (s == NULL)
     {
         return BMS_ERR_PARAM;
     }
 
     st = bq76952_cmd_read(self, BQ76952_CMD_SAFETY_ALERT_A, raw, BQ76952_SAFETY_LEN);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }
@@ -923,13 +923,13 @@ bms_status_t bq76952_read_pf(const bq76952_dev_t *self, bq76952_pf_t *pf)
     uint8_t raw[BQ76952_PF_LEN];
     bms_status_t st;
 
-    if (NULL == pf)
+    if (pf == NULL)
     {
         return BMS_ERR_PARAM;
     }
 
     st = bq76952_cmd_read(self, BQ76952_CMD_PF_ALERT_A, raw, BQ76952_PF_LEN);
-    if (BMS_OK != st)
+    if (st != BMS_OK)
     {
         return st;
     }

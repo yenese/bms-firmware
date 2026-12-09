@@ -4,8 +4,8 @@
  *
  * Birimler tam sayıdır: gerilim mV, akım mA (şarj +, deşarj -), sıcaklık 0,1 °C. meas_adc_t ADC
  * yolundan (akım yalnızca deşarjı görür, şarjda 0), meas_bq_t BQ76952'den gelir. Geçersiz turda
- * ölçüm alanları 0, valid false olur ve fail_count artar (UINT16_MAX'ta doyar). Her *_step çağrısı
- * out NULL ise hiçbir şey yapmaz. meas_bq_t.time_ms'i measurement doldurmaz, çağıran yazar.
+ * ölçüm alanları 0 ve valid false olur. Her *_step çağrısı çıktı parametresi NULL ise hiçbir şey
+ * yapmaz. meas_bq_t.time_ms'i measurement doldurmaz, çağıran yazar.
  */
 
 #ifndef MEASUREMENT_H
@@ -16,35 +16,35 @@
 
 #include "bms_types.h"
 
-#define MEAS_CELL_COUNT 8U
+#define MEAS_CELL_COUNT BMS_CELLS_IN_SERIES
 #define MEAS_TEMP_COUNT 2U
+#define MEAS_TEMP_INT   0U
+#define MEAS_TEMP_TS1   1U
 
 typedef struct
 {
-    bms_ma_t      current_ma;
-    bms_pack_mv_t pack_mv;
-    uint32_t      seq;
-    bms_time_ms_t time_ms;
-    bool          valid;
-    uint16_t      fail_count;
+    bms_ma_t      current_ma;                   /* akım, mA; yalnızca deşarjı görür (eksi), şarjda 0 */
+    bms_pack_mv_t pack_n_mv;                    /* PACK_N düğüm gerilimi, mV (PA0, R26/R27 bölücü); paket gerilimi değil, FET'ler açıkken ~0 V */
+    uint32_t      seq;                          /* ADC tarama sayacı; kaçan örnek buradan anlaşılır */
+    bms_time_ms_t time_ms;                      /* örneğin alındığı zaman, ms (açılıştan beri) */
+    bool          valid;                        /* true: bu turun verisi düzgün */
 } meas_adc_t;
 
 typedef struct
 {
-    bms_cell_mv_t   cell_mv[MEAS_CELL_COUNT];
-    bms_pack_mv_t   stack_mv;
-    bms_ma_t        current_ma;
-    int32_t         passed_charge_mah;
-    uint32_t        passed_time_s;
-    bms_deci_degc_t temp_dc[MEAS_TEMP_COUNT];
-    bms_time_ms_t   time_ms;
-    bool            valid;
-    uint16_t        fail_count;
+    bms_cell_mv_t   cell_mv[MEAS_CELL_COUNT];   /* 8 hücrenin gerilimi, mV */
+    bms_pack_mv_t   stack_mv;                   /* BQ'nun ölçtüğü paket gerilimi, mV */
+    bms_ma_t        current_ma;                 /* akım, mA; şarj +, deşarj − */
+    int32_t         passed_charge_mah;          /* BQ'nun saydığı geçen yük, mAh */
+    uint32_t        passed_time_s;              /* geçen yükün sayıldığı süre, s */
+    bms_deci_degc_t temp_dc[MEAS_TEMP_COUNT];   /* sıcaklık, 0,1 °C; [MEAS_TEMP_INT] kart içi, [MEAS_TEMP_TS1] hücre NTC'si */
+    bms_time_ms_t   time_ms;                    /* ölçümün alındığı zaman, ms (Afe görevi yazar) */
+    bool            valid;                      /* true: bu turun verisi düzgün */
 } meas_bq_t;
 
 void measurement_init(void);
 
-void measurement_adc_step(meas_adc_t *out);
-void measurement_bq_step(meas_bq_t *out);
+void measurement_adc_step(meas_adc_t *adc_data);
+void measurement_bq_step(meas_bq_t *bq_data);
 
 #endif /* MEASUREMENT_H */

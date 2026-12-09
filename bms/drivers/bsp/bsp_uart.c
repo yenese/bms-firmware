@@ -41,7 +41,7 @@ bms_status_t bsp_uart_init(void)
 
 bms_status_t bsp_uart_write(const uint8_t *data, uint16_t len)
 {
-    if ((NULL == data) || (0U == len))
+    if ((data == NULL) || (len == 0U))
     {
         return BMS_ERR_PARAM;
     }
@@ -53,7 +53,7 @@ bms_status_t bsp_uart_write_str(const char *str)
 {
     size_t len;
 
-    if (NULL == str)
+    if (str == NULL)
     {
         return BMS_ERR_PARAM;
     }
@@ -74,7 +74,7 @@ uint16_t bsp_uart_read(uint8_t *buffer, uint16_t len)
 
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 {
-    if (BSP_UART_DBG_HANDLE == huart)
+    if (huart == BSP_UART_DBG_HANDLE)
     {
         (void)queue_write_data(&rx_queue, &rx_byte, 1U);
         (void)start_receive();
@@ -83,7 +83,7 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
 {
-    if (BSP_UART_DBG_HANDLE == huart)
+    if (huart == BSP_UART_DBG_HANDLE)
     {
         __HAL_UART_CLEAR_FLAG(huart, UART_CLEAR_OREF | UART_CLEAR_FEF | UART_CLEAR_NEF | UART_CLEAR_PEF);
         (void)start_receive();
