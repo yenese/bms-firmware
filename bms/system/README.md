@@ -1,7 +1,7 @@
 # system — Sistem
 
 Açılış sırası, görevlerin oluşturulması, kesmeler. `system.h`: `system_start()` (main'de, zamanlayıcıdan önce),
-`system_halt()`. Başlık FreeRTOS tipi içermez.
+`system_halt()`, `system_send_command()`. Başlık FreeRTOS tipi içermez.
 
 ## rtos_obj
 
@@ -19,15 +19,15 @@ dizileri `task_id_t` / `mailbox_id_t` enum indisleriyle tutulur. Çalışma anı
 | Görev | Öncelik | Yığın (word) | Uyanma |
 |---|---|---|---|
 | ProtFast | 6 | 256 | ADC bildirimi ya da 5 ms zaman aşımı (hangisi önce) |
-| StateMachine | 5 | 256 | 10 ms |
+| StateMachine | 5 | 256 | Arıza maskesi değişince, komut gelince ya da en geç 2 ms |
 | Afe | 4 | 512 | 63 ms |
 | Estimation | 3 | 512 | 100 ms |
 | Comms | 2 | 256 | 100 ms |
 | Storage | 1 | 256 | 100 ms |
 | Supervisor | 1 | 256 | 100 ms |
 
-Her görevin ayrı fonksiyonu var; uygulama modülleri geldikçe `xxx_step()` çağrılır. Şimdilik yalnızca
-ProtFast ve Afe `measurement` çağırır, diğer gövdeler boştur.
+Her görevin ayrı fonksiyonu var; uygulama modülleri geldikçe `xxx_step()` çağrılır. Şimdilik ProtFast ve Afe
+`measurement` ve `protection`, StateMachine `statemachine_step` çağırır; diğer gövdeler boştur.
 
 ## Ölçüm kuyrukları
 
@@ -37,15 +37,27 @@ NULL dönerse `system_halt()`. `measurement_init()` driver init'leriyle birlikte
 
 - ProtFast: ADC bildirimi gelse de 5 ms zaman aşımı dolsa da `measurement_adc_step()`,
   `protection_adc_step(&adc, &faults)`, ölçümü `MB_ADC`'ye, maskeyi `MB_PROT_ADC`'ye
-  `xQueueOverwrite`, sonra heartbeat. ADC durursa ölçüm geçersiz sayılır, `time_ms` 0 ise `HAL_GetTick()` yazılır ve 100 ms (`LIM_ADC_FAULT_MS`)
+  `xQueueOverwrite`, maske değiştiyse StateMachine'i uyandırır (`xTaskNotifyGive`), sonra heartbeat. ADC durursa ölçüm geçersiz sayılır, `time_ms` 0 ise `HAL_GetTick()` yazılır ve 100 ms (`LIM_ADC_FAULT_MS`)
   sonra ADC sensör arızası bildirilir; reset olmaz.
 - Afe: `vTaskDelayUntil` sonrası `measurement_bq_step()`, `time_ms = HAL_GetTick()`,
   `protection_bq_step(&bq, &faults)`, `pack_cells_write_voltages_all(bq.cell_mv, bq.time_ms, bq.valid)` (her tur,
-  geçersiz turda da), ölçümü `MB_BQ`'ya, maskeyi `MB_PROT_BQ`'ya `xQueueOverwrite`, sonra heartbeat. BQ arızası
-  heartbeat'i engellemez.
-- `MB_PROT_ADC` ve `MB_PROT_BQ`: tek elemanlı kuyruk, eleman `prot_faults_t`. Henüz tüketen yok; FET'e ve
-  StateMachine'e bir şey gönderilmez.
-- Tüketen modül henüz olmadığı için `xQueuePeek` yok.
+  geçersiz turda da), ölçümü `MB_BQ`'ya, maskeyi `MB_PROT_BQ`'ya `xQueueOverwrite`, maske değiştiyse
+  StateMachine'i uyandırır, sonra heartbeat. BQ arızası heartbeat'i engellemez.
+- `MB_PROT_ADC` ve `MB_PROT_BQ`: tek elemanlı kuyruk, eleman `prot_faults_t`. Tüketen StateMachine.
+
+## StateMachine görevi ve komut kuyruğu
+
+- `state_task`: `ulTaskNotifyTake(pdTRUE, 2 ms)` (`STATE_TIMEOUT_MS`). Her uyanışta `meas_adc_t`, `meas_bq_t` ve iki
+  maske sıfırlanır, dört kutu `xQueuePeek` ile okunur; kutu henüz boşsa `valid = false` kalır ve hiçbir FET açılmaz.
+  Komut kuyruğundan en fazla bir komut alınır (yoksa `CMD_NONE`). `sm_data_t` doldurulur (`now_ms = HAL_GetTick()`,
+  `faults = ADC | BQ`, `adc_valid`, `bq_valid`, `pack_n_mv = adc.pack_n_mv`, `command`), `statemachine_step()`
+  çağrılır, sonra heartbeat.
+- Uyandıranlar: ProtFast ve Afe (maske değişince), `system_send_command()`; hiçbiri yoksa 2 ms zaman aşımı.
+- Komut kuyruğu: statik, `COMMAND_QUEUE_DEPTH` = 4 eleman `sm_command_t` (`xQueueCreateStatic`, görevlerden önce;
+  NULL → `system_halt()`). `system_send_command(cmd)` görev bağlamından çağrılır: kuyruğa yazar (doluysa komut atılır)
+  ve StateMachine'i uyandırır. Her turda bir komut işlenir. Şimdilik çağıran yok (UART CLI / CAN).
+- Bu bağlantıyla kart açılınca ilk geçerli veride FET'ler açılır (DSG ön şarjla); ilk deneme yüksüz ya da akım
+  sınırlı kaynakla.
 
 ## pack_cells — hücre tablosu (K-27)
 
@@ -88,7 +100,7 @@ Besleme yapılmayan turda LED'e dokunulmaz; görev takılırsa LED durur.
    `protection_init()`; BQ76952
    init `measurement_bq_step()` içinde, Afe görevinin ilk turunda
 3. UART'a açılış satırı, IWDG reset nedeni, başarısız init'ler (ad + `bms_status_t` sayısı)
-4. `pack_cells_init()` ve dört kuyruğun oluşturulması
+4. `pack_cells_init()`, dört kuyruğun ve komut kuyruğunun oluşturulması
 5. Yedi görevin oluşturulması
 6. `bsp_adc_set_callback(adc_isr)`
 7. Zamanlayıcıyı CubeMX'in `osKernelStart()`'ı başlatır

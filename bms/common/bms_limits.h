@@ -48,4 +48,8 @@
 #define LIM_BQ_FAULT_MS                1000U      /* BQ verisi 1 s boyunca geçersizse arıza */
 #define LIM_ADC_FAULT_MS               100U       /* ADC verisi 100 ms boyunca geçersizse arıza */
 
+#define LIM_PRECHG_DONE_MV             2000       /* ön şarj bitti: PACK_N 2,0 V altına indi */
+#define LIM_PRECHG_TIMEOUT_MS          100U       /* ön şarj bu sürede bitmezse iptal */
+#define LIM_PRECHG_OVERLAP_MS          5U         /* DSG ve PRECHG birlikte açık kalma süresi */
+
 #endif /* BMS_LIMITS_H */

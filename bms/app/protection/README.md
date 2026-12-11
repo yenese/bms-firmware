@@ -1,7 +1,8 @@
 # protection — Katman 1 koruma
 
 Ölçümleri eşiklerle karşılaştırır, aktif arızaları bit maskesi (`prot_faults_t`, `uint32_t`) olarak bildirir.
-FET'e, StateMachine'e ve FreeRTOS'a dokunmaz, HAL çağırmaz. FET kararı StateMachine yazılana kadar yoktur.
+FET'e, StateMachine'e ve FreeRTOS'a dokunmaz, HAL çağırmaz. Maskeleri StateMachine okur ve FET kararını verir
+(`app/state_machine/README.md`).
 Eşikler `common/bms_limits.h`'de (taslak). NULL parametrede hiçbir şey yapılmaz.
 
 ## Fonksiyonlar

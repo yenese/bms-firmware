@@ -1,3 +1,73 @@
-# state_machine — Durum makinesi
+# state_machine — FET kararı
 
-Modlar ve anahtar kararı. Diğer modüller durumu okur ve olay bildirir; durumu yalnızca bu modül değiştirir.
+Koruma bitlerine, Katman 2 mandalına (PC6) ve komutlara göre CHG, DSG ve PRECHG FET'lerini sürer. FET'lere
+yalnızca bu modül dokunur (`bsp_fet_on` / `bsp_fet_off`). Durum makinesi yok: CHG ve DSG iki bağımsız yön; yalnızca
+DSG'nin ön şarj sırası için küçük bir adım değişkeni (`dsg_step`) tutulur. Kararlar PROJE_DURUMU K-28.
+
+## Arayüz
+
+- `statemachine_step(const sm_data_t *data)`: StateMachine görevi her uyanışta bir kez çağırır. NULL'da hiçbir
+  şey yapmaz.
+- `sm_data_t`: `now_ms` (`HAL_GetTick`), `faults` (ADC | BQ koruma maskesi), `adc_valid`, `bq_valid`,
+  `pack_n_mv` (ADC ölçümü), `command`.
+- `sm_command_t`: `CMD_NONE`, `CMD_CHG_ON`, `CMD_CHG_OFF`, `CMD_DSG_ON`, `CMD_DSG_OFF`, `CMD_ALL_ON`, `CMD_ALL_OFF`.
+  Komutlar `system_send_command()` ile kuyruğa yazılır (şimdilik çağıran yok; UART CLI / CAN).
+
+## Arıza şablonları
+
+| Şablon | Bitler | Anlamı |
+|---|---|---|
+| `CHG_BLOCKING` | CELL_OV, CHG_UT, CHG_OT, CHG_OC, CHG_TIMEOUT, DSG_UT, DSG_OT, BQ_FAULT | CHG kapanır |
+| `DSG_BLOCKING` | CELL_UV, I2T, OC_INST, ADC_FAULT, DSG_UT, DSG_OT, BQ_FAULT | DSG ve PRECHG kapanır |
+| `LATCHED_FAULTS` | OC_INST, CHG_OC, CHG_TIMEOUT, ADC_FAULT, BQ_FAULT | Arıza geçince komut bekler |
+
+`LATCHED_FAULTS`'ta olmayanlar (OV, UV, sıcaklıklar, I²t) geçince yön kendiliğinden açılır. Bitlerden gelmeyen iki
+komut bekleyen durum: PC6 = 1 (iki yön) ve ön şarj zaman aşımı (DSG).
+
+Protection bitleri koşul geçince kendini sildiği için "komut bekliyor" bilgisi burada tutulur: `chg_wait_cmd`,
+`dsg_wait_cmd` (başlangıç `false`). FET'in açık olup olmadığı kaydedilmez; gerekirse pinden okunur.
+
+## Her çalışmada
+
+`safe_to_open` = PC6 = 0 ve ADC ve BQ verisi geçerli. Veri yokken koruma bitleri 0 görünür; bu yüzden geçerli veri
+gelmeden hiçbir şey açılmaz.
+
+1. **Kapat** (koşulsuz)
+   - PC6 = 1: üç FET kapalı, iki bayrak `true`, ön şarj iptal.
+   - Şarj engelli: CHG kapalı; engelleyen bit komut bekleyense `chg_wait_cmd = true`.
+   - Deşarj engelli: DSG ve PRECHG kapalı, ön şarj iptal; komut bekleyense `dsg_wait_cmd = true`.
+2. **Komut** (`handle_command`)
+   - OFF: ilgili FET(ler) hemen kapanır (DSG'de PRECHG de, ön şarj iptal), bayrak `true`. Hiçbir şeye bakmaz.
+   - ON: bayrağı yalnızca `safe_to_open` ve o yön engelli değilse siler; değilse komut reddedilir, bayrak kalır.
+     Arıza sürerken gelen ON hatırlanmaz; arıza geçince yeniden gönderilir.
+3. **Aç**
+   - CHG: `safe_to_open`, şarj engelli değil ve `chg_wait_cmd` yoksa açılır.
+   - DSG: aynı koşullar ve `dsg_step == DSG_OFF` ise doğrudan açılmaz, ön şarj başlar.
+4. **Ön şarj** (`update_dsg_step`)
+
+Açılışta bayraklar `false` olduğu için ilk geçerli veride iki yön açılır (DSG ön şarjla). Açılış, arıza sonrası
+kendiliğinden açılma ve komutla açma aynı 3. adımdan geçer; DSG hiçbir yoldan ön şarjsız açılamaz. Bitler hiçbir
+zaman FET açmaz; kullanıcının OFF'u arıza olmasa da kalıcıdır.
+
+## Ön şarj
+
+Yük tarafındaki kondansatörlere ani akımı önlemek için DSG her açılışta önce dirençli PRECHG yolundan geçer
+(şartname Rev 3.4 §2.2). Sabitler `bms_limits.h`'de.
+
+| `dsg_step` | Açık FET | Beklenen | Sonra |
+|---|---|---|---|
+| `DSG_OFF` | — | 3. adım açsın | PRECHG açılır → `DSG_PRECHG` |
+| `DSG_PRECHG` | PRECHG | `precharge_ok`: ADC geçerli ve PACK_N < `LIM_PRECHG_DONE_MV` (2000 mV) | DSG açılır → `DSG_HANDOVER` |
+| | | `LIM_PRECHG_TIMEOUT_MS` (100 ms) doldu | PRECHG kapanır, `dsg_wait_cmd = true` → `DSG_OFF` |
+| `DSG_HANDOVER` | DSG + PRECHG | `LIM_PRECHG_OVERLAP_MS` (5 ms) | PRECHG kapanır → `DSG_ON` |
+| `DSG_ON` | DSG | — | — |
+
+Bozuk bir `dsg_step` değerinde DSG ve PRECHG kapanır, `DSG_OFF`. Ön şarj başladığı turda bitebilir (kondansatör
+zaten doluysa). StateMachine en geç 2 ms'de bir çalıştığı için devir gerçekte 5–6 ms, zaman aşımı 100–102 ms sürer.
+
+## Bilinen sınırlar
+
+- Reddedilen komutun ve ön şarj zaman aşımının bildirimi yok (CAN ile gelecek).
+- `ENABLE_BOTH` gibi şartname komutlarının eşlemesi CAN ile yapılacak.
+- Kartta denenmedi; ön şarjın gerçek süresi direnç ve yük kondansatörüne bağlı, ölçülecek.
+- Katman 2 mandalını sıfırlama (PC10) yok (AS-10).

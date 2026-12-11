@@ -11,12 +11,17 @@
  * engellemez); Supervisor üç bit de geldiyse IWDG'yi besler. Bütün UART ve driver init işleri
  * ile measurement_init ilk FreeRTOS çağrısından önce yapılır. Supervisor besleme yaptıkça
  * heartbeat LED'ini 1 Hz yakıp söndürür; görev takılırsa LED durur.
+ * StateMachine arıza maskesi değişince (ProtFast/Afe uyandırır), komut gelince ya da en geç 2 ms'de
+ * bir çalışır; mailbox'ları okuyup sm_data_t'yi doldurur ve statemachine_step'i çağırır (kutu boşsa
+ * veri geçersiz sayılır). system_send_command komutu 4 elemanlı kuyruğa yazar ve görevi uyandırır,
+ * kuyruk doluysa atar; her turda bir komut işlenir.
  */
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "FreeRTOS.h"
 #include "queue.h"
@@ -29,6 +34,7 @@
 #include "bms_status.h"
 #include "measurement.h"
 #include "protection.h"
+#include "statemachine.h"
 #include "bsp_adc.h"
 #include "bsp_flash.h"
 #include "bsp_gpio.h"
@@ -52,7 +58,7 @@
 #define SUPERVISOR_PRIORITY      1U
 
 #define PROTFAST_TIMEOUT_MS      5U
-#define STATE_PERIOD_MS          10U
+#define STATE_TIMEOUT_MS         2U
 #define AFE_PERIOD_MS            63U
 #define ESTIMATION_PERIOD_MS     100U
 #define COMMS_PERIOD_MS          100U
@@ -65,6 +71,8 @@
 #define HB_AFE      (1UL << 1)
 #define HB_STATE    (1UL << 2)
 #define HB_ALL      (HB_PROTFAST | HB_AFE | HB_STATE)
+
+#define COMMAND_QUEUE_DEPTH 4U
 
 #define MSG_LEN 48U
 
@@ -102,6 +110,10 @@ static uint8_t bq_mb_storage[sizeof(meas_bq_t)];
 static uint8_t prot_adc_mb_storage[sizeof(prot_faults_t)];
 static uint8_t prot_bq_mb_storage[sizeof(prot_faults_t)];
 
+static uint8_t command_queue_storage[COMMAND_QUEUE_DEPTH * sizeof(sm_command_t)];
+static StaticQueue_t command_queue_buf;
+static QueueHandle_t command_queue;
+
 static void protfast_task(void *arg);
 static void state_task(void *arg);
 static void afe_task(void *arg);
@@ -133,6 +145,7 @@ static void protfast_task(void *arg)
 {
     meas_adc_t adc;
     prot_faults_t faults = 0U;
+    prot_faults_t last_faults = 0U;
 
     (void)arg;
 
@@ -147,20 +160,51 @@ static void protfast_task(void *arg)
         protection_adc_step(&adc, &faults);
         (void)xQueueOverwrite(mailboxes[MB_ADC].handle, &adc);
         (void)xQueueOverwrite(mailboxes[MB_PROT_ADC].handle, &faults);
+        if (faults != last_faults)
+        {
+            (void)xTaskNotifyGive(tasks[TASK_STATE].handle);
+            last_faults = faults;
+        }
         (void)xTaskNotify(tasks[TASK_SUPERVISOR].handle, HB_PROTFAST, eSetBits);
     }
 }
 
 static void state_task(void *arg)
 {
-    TickType_t last_wake;
+    meas_adc_t adc;
+    meas_bq_t bq;
+    prot_faults_t adc_faults;
+    prot_faults_t bq_faults;
+    sm_command_t command;
+    sm_data_t data;
 
     (void)arg;
-    last_wake = xTaskGetTickCount();
 
     for (;;)
     {
-        vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(STATE_PERIOD_MS));
+        (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(STATE_TIMEOUT_MS));
+
+        (void)memset(&adc, 0, sizeof(adc));
+        (void)memset(&bq, 0, sizeof(bq));
+        adc_faults = 0U;
+        bq_faults = 0U;
+        (void)xQueuePeek(mailboxes[MB_ADC].handle, &adc, 0U);
+        (void)xQueuePeek(mailboxes[MB_BQ].handle, &bq, 0U);
+        (void)xQueuePeek(mailboxes[MB_PROT_ADC].handle, &adc_faults, 0U);
+        (void)xQueuePeek(mailboxes[MB_PROT_BQ].handle, &bq_faults, 0U);
+
+        if (xQueueReceive(command_queue, &command, 0U) != pdTRUE)
+        {
+            command = CMD_NONE;
+        }
+
+        data.now_ms = HAL_GetTick();
+        data.faults = adc_faults | bq_faults;
+        data.adc_valid = adc.valid;
+        data.bq_valid = bq.valid;
+        data.pack_n_mv = adc.pack_n_mv;
+        data.command = command;
+        statemachine_step(&data);
 
         (void)xTaskNotify(tasks[TASK_SUPERVISOR].handle, HB_STATE, eSetBits);
     }
@@ -171,6 +215,7 @@ static void afe_task(void *arg)
     TickType_t last_wake;
     meas_bq_t bq;
     prot_faults_t faults = 0U;
+    prot_faults_t last_faults = 0U;
 
     (void)arg;
     last_wake = xTaskGetTickCount();
@@ -184,6 +229,11 @@ static void afe_task(void *arg)
         (void)pack_cells_write_voltages_all(bq.cell_mv, bq.time_ms, bq.valid);
         (void)xQueueOverwrite(mailboxes[MB_BQ].handle, &bq);
         (void)xQueueOverwrite(mailboxes[MB_PROT_BQ].handle, &faults);
+        if (faults != last_faults)
+        {
+            (void)xTaskNotifyGive(tasks[TASK_STATE].handle);
+            last_faults = faults;
+        }
         (void)xTaskNotify(tasks[TASK_SUPERVISOR].handle, HB_AFE, eSetBits);
     }
 }
@@ -259,6 +309,15 @@ static void supervisor_task(void *arg)
     }
 }
 
+void system_send_command(sm_command_t command)
+{
+    if (command_queue != NULL)
+    {
+        (void)xQueueSend(command_queue, &command, 0U);
+        (void)xTaskNotifyGive(tasks[TASK_STATE].handle);
+    }
+}
+
 static void adc_isr(void)
 {
     BaseType_t woken = pdFALSE;
@@ -320,6 +379,13 @@ void system_start(void)
         {
             system_halt();
         }
+    }
+
+    command_queue = xQueueCreateStatic(COMMAND_QUEUE_DEPTH, sizeof(sm_command_t),
+                                       command_queue_storage, &command_queue_buf);
+    if (command_queue == NULL)
+    {
+        system_halt();
     }
 
     for (i = 0U; i < TASK_COUNT; i++)
