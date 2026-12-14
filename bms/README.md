@@ -8,8 +8,8 @@ CubeMX'in ürettiği `Core/` ve `Drivers/` dışında kalan, projeye ait bütün
 | `app/protection/` | Katman 1 koruma: eşikler, I²t, sıcaklık → şarj/deşarj izni |
 | `app/estimation/` | Kestirim: EKF ile SoC ve SoH |
 | `app/state_machine/` | Durum makinesi: mod ve anahtar kararı (durumu yalnızca bu modül değiştirir) |
-| `app/hw_control/` | Donanım-kontrol: Katman 2 denetimi, ön şarj, anahtar pinleri, Share Bus (taslak) |
-| `app/comms/` | CAN: telemetri gönderme, komut alma |
+| `app/hw_control/` | Share Bus dengeleme (`balancing`); Katman 2 denetimi henüz yok. FET'leri ve ön şarjı `state_machine` sürer |
+| `app/comms/` | CAN: telemetri gönderme, komut alma (henüz yok); UART test komut satırı (`cli`) |
 | `app/storage/` | FRAM: olay kaydı ve batarya pasaportu |
 | `app/supervisor/` | Görev gözetmeni: kritik görevler çalışıyorsa watchdog'u besler |
 | `drivers/` | Çiplere özel kod: BQ76952, CAN, ADC, GPIO |

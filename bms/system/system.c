@@ -14,7 +14,9 @@
  * StateMachine arıza maskesi değişince (ProtFast/Afe uyandırır), komut gelince ya da en geç 2 ms'de
  * bir çalışır; mailbox'ları okuyup sm_data_t'yi doldurur ve statemachine_step'i çağırır (kutu boşsa
  * veri geçersiz sayılır). system_send_command komutu 4 elemanlı kuyruğa yazar ve görevi uyandırır,
- * kuyruk doluysa atar; her turda bir komut işlenir.
+ * kuyruk doluysa atar; her turda bir komut işlenir. StateMachine görevi balancing_step'i de çağırır.
+ * Comms görevi 100 ms'de bir aynı kutuları okuyup cli_step'i çağırır ve dönen komutu kuyruğa gönderir;
+ * COMMS_DEBUG_CLI 0 ise komut satırı çalışmaz.
  */
 
 #include <stdbool.h>
@@ -35,6 +37,8 @@
 #include "measurement.h"
 #include "protection.h"
 #include "statemachine.h"
+#include "balancing.h"
+#include "cli.h"
 #include "bsp_adc.h"
 #include "bsp_flash.h"
 #include "bsp_gpio.h"
@@ -45,7 +49,7 @@
 #define STATE_STACK_WORDS        256U
 #define AFE_STACK_WORDS          512U
 #define ESTIMATION_STACK_WORDS   512U
-#define COMMS_STACK_WORDS        256U
+#define COMMS_STACK_WORDS        512U
 #define STORAGE_STACK_WORDS      256U
 #define SUPERVISOR_STACK_WORDS   256U
 
@@ -75,6 +79,8 @@
 #define COMMAND_QUEUE_DEPTH 4U
 
 #define MSG_LEN 48U
+
+#define COMMS_DEBUG_CLI 1
 
 typedef enum
 {
@@ -205,6 +211,7 @@ static void state_task(void *arg)
         data.pack_n_mv = adc.pack_n_mv;
         data.command = command;
         statemachine_step(&data);
+        balancing_step(&bq, data.faults, data.now_ms);
 
         (void)xTaskNotify(tasks[TASK_SUPERVISOR].handle, HB_STATE, eSetBits);
     }
@@ -254,6 +261,13 @@ static void estimation_task(void *arg)
 static void comms_task(void *arg)
 {
     TickType_t last_wake;
+#if COMMS_DEBUG_CLI
+    meas_adc_t adc;
+    meas_bq_t bq;
+    prot_faults_t adc_faults;
+    prot_faults_t bq_faults;
+    sm_command_t command;
+#endif
 
     (void)arg;
     last_wake = xTaskGetTickCount();
@@ -261,6 +275,23 @@ static void comms_task(void *arg)
     for (;;)
     {
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(COMMS_PERIOD_MS));
+#if COMMS_DEBUG_CLI
+
+        (void)memset(&adc, 0, sizeof(adc));
+        (void)memset(&bq, 0, sizeof(bq));
+        adc_faults = 0U;
+        bq_faults = 0U;
+        (void)xQueuePeek(mailboxes[MB_ADC].handle, &adc, 0U);
+        (void)xQueuePeek(mailboxes[MB_BQ].handle, &bq, 0U);
+        (void)xQueuePeek(mailboxes[MB_PROT_ADC].handle, &adc_faults, 0U);
+        (void)xQueuePeek(mailboxes[MB_PROT_BQ].handle, &bq_faults, 0U);
+
+        command = cli_step(&adc, &bq, adc_faults | bq_faults, HAL_GetTick());
+        if (command != CMD_NONE)
+        {
+            system_send_command(command);
+        }
+#endif
     }
 }
 

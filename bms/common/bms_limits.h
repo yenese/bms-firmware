@@ -52,4 +52,12 @@
 #define LIM_PRECHG_TIMEOUT_MS          100U       /* ön şarj bu sürede bitmezse iptal */
 #define LIM_PRECHG_OVERLAP_MS          5U         /* DSG ve PRECHG birlikte açık kalma süresi */
 
+#define LIM_BAL_START_DELTA_MV         20         /* dengelemeyi aç: V_max - V_min */
+#define LIM_BAL_STOP_DELTA_MV          10         /* dengelemeyi kapat */
+#define LIM_BAL_MIN_CELL_MV            3300       /* en yüksek hücre bunun altındaysa dengeleme yok */
+#define LIM_BAL_MAX_TEMP_DC            500        /* NTC bu sıcaklıkta ya da üstündeyse dengeleme yok, 0,1 °C */
+#define LIM_BAL_PERIOD_MS              10000U     /* bu kadar çalış, sonra duraklayıp ölç */
+#define LIM_BAL_PAUSE_MS               100U       /* ölçüm duraklaması */
+#define LIM_BAL_SETTLE_MS              30U        /* duraklama başından sonra temiz sayılan ölçüm için en az bekleme (doğrulanmadı) */
+
 #endif /* BMS_LIMITS_H */

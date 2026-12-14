@@ -22,12 +22,13 @@ dizileri `task_id_t` / `mailbox_id_t` enum indisleriyle tutulur. Çalışma anı
 | StateMachine | 5 | 256 | Arıza maskesi değişince, komut gelince ya da en geç 2 ms |
 | Afe | 4 | 512 | 63 ms |
 | Estimation | 3 | 512 | 100 ms |
-| Comms | 2 | 256 | 100 ms |
+| Comms | 2 | 512 | 100 ms |
 | Storage | 1 | 256 | 100 ms |
 | Supervisor | 1 | 256 | 100 ms |
 
 Her görevin ayrı fonksiyonu var; uygulama modülleri geldikçe `xxx_step()` çağrılır. Şimdilik ProtFast ve Afe
-`measurement` ve `protection`, StateMachine `statemachine_step` çağırır; diğer gövdeler boştur.
+`measurement` ve `protection`, StateMachine `statemachine_step` çağırır, Comms dört kutuyu okuyup `cli_step`
+(`app/comms`) çağırır ve dönen komutu `system_send_command()` ile gönderir; diğer gövdeler boştur.
 
 ## Ölçüm kuyrukları
 
@@ -51,11 +52,12 @@ NULL dönerse `system_halt()`. `measurement_init()` driver init'leriyle birlikte
   maske sıfırlanır, dört kutu `xQueuePeek` ile okunur; kutu henüz boşsa `valid = false` kalır ve hiçbir FET açılmaz.
   Komut kuyruğundan en fazla bir komut alınır (yoksa `CMD_NONE`). `sm_data_t` doldurulur (`now_ms = HAL_GetTick()`,
   `faults = ADC | BQ`, `adc_valid`, `bq_valid`, `pack_n_mv = adc.pack_n_mv`, `command`), `statemachine_step()`
-  çağrılır, sonra heartbeat.
+  çağrılır, sonra heartbeat. `statemachine_step()`'in hemen ardından aynı `meas_bq_t`, `faults` ve `now_ms` ile
+  `balancing_step()` (`app/hw_control`) çağrılır.
 - Uyandıranlar: ProtFast ve Afe (maske değişince), `system_send_command()`; hiçbiri yoksa 2 ms zaman aşımı.
 - Komut kuyruğu: statik, `COMMAND_QUEUE_DEPTH` = 4 eleman `sm_command_t` (`xQueueCreateStatic`, görevlerden önce;
   NULL → `system_halt()`). `system_send_command(cmd)` görev bağlamından çağrılır: kuyruğa yazar (doluysa komut atılır)
-  ve StateMachine'i uyandırır. Her turda bir komut işlenir. Şimdilik çağıran yok (UART CLI / CAN).
+  ve StateMachine'i uyandırır. Her turda bir komut işlenir. Çağıran: Comms görevi (UART CLI); CAN henüz yok.
 - Bu bağlantıyla kart açılınca ilk geçerli veride FET'ler açılır (DSG ön şarjla); ilk deneme yüksüz ya da akım
   sınırlı kaynakla.
 

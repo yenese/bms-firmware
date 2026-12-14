@@ -2,7 +2,7 @@
  *
  * @brief Hata ayıklama UART'ı: bloklayan gönderme, kesmeyle alma.
  *
- * Yalnızca geliştirme aracıdır; hiçbir koruma ya da işlev buna bağlanmaz.
+ * Koruma buna bağlanmaz; CLI komutları StateMachine üzerinden geçer.
  */
 
 #ifndef BSP_UART_H
