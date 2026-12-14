@@ -98,7 +98,8 @@ Besleme yapılmayan turda LED'e dokunulmaz; görev takılırsa LED durur.
 ## Açılış sırası
 
 1. `bsp_iwdg_caused_reset()`
-2. `bsp_uart_init()`, `bsp_adc_init()`, `bsp_flash_init()` (hata olsa da devam), `measurement_init()`,
+2. `bsp_uart_init()`, `bsp_adc_init()`, `bsp_flash_init()` (hata olsa da devam), flash hazırsa `storage_init()`,
+   `measurement_init()`,
    `protection_init()`; BQ76952
    init `measurement_bq_step()` içinde, Afe görevinin ilk turunda
 3. UART'a açılış satırı, IWDG reset nedeni, başarısız init'ler (ad + `bms_status_t` sayısı)

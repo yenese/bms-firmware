@@ -16,7 +16,7 @@
  * veri geçersiz sayılır). system_send_command komutu 4 elemanlı kuyruğa yazar ve görevi uyandırır,
  * kuyruk doluysa atar; her turda bir komut işlenir. StateMachine görevi balancing_step'i de çağırır.
  * Comms görevi 100 ms'de bir aynı kutuları okuyup cli_step'i çağırır ve dönen komutu kuyruğa gönderir;
- * COMMS_DEBUG_CLI 0 ise komut satırı çalışmaz.
+ * COMMS_DEBUG_CLI 0 ise komut satırı çalışmaz. Flash hazırsa açılışta storage_init çağrılır.
  */
 
 #include <stdbool.h>
@@ -39,6 +39,7 @@
 #include "statemachine.h"
 #include "balancing.h"
 #include "cli.h"
+#include "storage.h"
 #include "bsp_adc.h"
 #include "bsp_flash.h"
 #include "bsp_gpio.h"
@@ -378,6 +379,7 @@ void system_start(void)
     bms_status_t uart_status;
     bms_status_t adc_status;
     bms_status_t flash_status;
+    bms_status_t storage_status = BMS_OK;
     size_t i;
 
     iwdg_reset = bsp_iwdg_caused_reset();
@@ -385,6 +387,10 @@ void system_start(void)
     uart_status = bsp_uart_init();
     adc_status = bsp_adc_init();
     flash_status = bsp_flash_init();
+    if (flash_status == BMS_OK)
+    {
+        storage_status = storage_init();
+    }
     measurement_init();
     protection_init();
 
@@ -397,6 +403,7 @@ void system_start(void)
         }
         report_init_error("adc", adc_status);
         report_init_error("flash", flash_status);
+        report_init_error("storage", storage_status);
     }
 
     if (pack_cells_init() != BMS_OK)
