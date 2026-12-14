@@ -26,8 +26,14 @@
 
 #define LED_HEARTBEAT_PORT              GPIOB
 #define LED_HEARTBEAT_PIN               GPIO_PIN_10
-#define LED_RED_PORT                    GPIOB
-#define LED_RED_PIN                     GPIO_PIN_11
+#define LED_FAULT_PORT                  GPIOB
+#define LED_FAULT_PIN                   GPIO_PIN_11
+#define LED_DSG_PORT                    GPIOE
+#define LED_DSG_PIN                     GPIO_PIN_2
+#define LED_CHG_PORT                    GPIOE
+#define LED_CHG_PIN                     GPIO_PIN_3
+#define LED_BAL_PORT                    GPIOE
+#define LED_BAL_PIN                     GPIO_PIN_4
 
 #define FET_DSG_PORT                    GPIOC
 #define FET_DSG_PIN                     GPIO_PIN_7

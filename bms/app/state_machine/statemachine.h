@@ -33,5 +33,6 @@ typedef struct
 } sm_data_t;
 
 void statemachine_step(const sm_data_t *data);
+bool statemachine_fault_waiting(void);
 
 #endif /* STATEMACHINE_H */

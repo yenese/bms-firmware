@@ -45,6 +45,9 @@
 #define LIM_INST_OC_MA                 100000     /* anlık aşırı akım: 100 A ve üstü */
 #define LIM_INST_OC_DELAY_MS           1U         /* 1 ms = 2 ardışık ADC ölçümü */
 
+#define LIM_SHUNT_DIFF_MA              5000       /* iki akım ölçümü arasında izin verilen fark: 5 A */
+#define LIM_SHUNT_DELAY_MS             100U       /* fark bu süre aşılınca bit */
+
 #define LIM_BQ_FAULT_MS                1000U      /* BQ verisi 1 s boyunca geçersizse arıza */
 #define LIM_ADC_FAULT_MS               100U       /* ADC verisi 100 ms boyunca geçersizse arıza */
 

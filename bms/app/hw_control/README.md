@@ -1,7 +1,21 @@
 # hw_control — Donanım-kontrol
 
-Şimdilik yalnız Share Bus aktif dengeleme (`balancing.h/.c`). CHG/DSG/PRECHG FET'lerini `app/state_machine` sürer;
-`hw_control` FET sürmez.
+Share Bus aktif dengeleme (`balancing.h/.c`) ve durum LED'leri (`leds.h/.c`). CHG/DSG/PRECHG FET'lerini
+`app/state_machine` sürer; `hw_control` FET sürmez.
+
+## leds
+
+`leds_step(faults, now_ms)`: StateMachine görevinde `balancing_step`'ten sonra çağrılır.
+
+| LED | Pin | Davranış |
+|---|---|---|
+| `LED_DSG` | PE2 | DSG FET açıkken sabit |
+| `LED_CHG` | PE3 | CHG FET açıkken sabit |
+| `LED_BAL` | PE4 | Dengeleme aktifken sabit (ölçüm duraklamasında da) |
+| `LED_FAULT` | PB11 | 5 Hz: PC6 = 1. Değilse 1 Hz: arıza, PC6 ya da ön şarj zaman aşımı yüzünden komut bekleniyor. Değilse sabit: arıza biti var. Yoksa sönük |
+
+Üstteki koşul önceliklidir. Elle OFF komutu arıza LED'ini (`LED_FAULT`, kırmızı) yakıp söndürmez. `LED_HEARTBEAT`
+(PB10) Supervisor'ındır. PE2–PE4 şemada henüz bağlı değil (LED + 1 kΩ donanım ekibinden istenecek).
 
 ## balancing
 

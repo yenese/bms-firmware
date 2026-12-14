@@ -14,8 +14,9 @@ Eşikler `common/bms_limits.h`'de (taslak). NULL parametrede hiçbir şey yapıl
     (dördü akım yönünden bağımsız).
   - `check_charge_current`: BQ akımıyla `PROT_CHG_OC` ve `PROT_CHG_TIMEOUT`.
   Geçersizse `PROT_BQ_FAULT` sayımı (aşağıda).
-- `protection_adc_step(const meas_adc_t *adc_data, prot_faults_t *faults)` (ProtFast, 1 ms): `valid` ise
-  `check_discharge_current` ile `PROT_I2T` ve `PROT_OC_INST`. Geçersizse `PROT_ADC_FAULT` sayımı (aşağıda).
+- `protection_adc_step(const meas_adc_t *adc_data, const meas_bq_t *bq_data, prot_faults_t *faults)` (ProtFast,
+  1 ms): ADC `valid` ise `check_discharge_current` ile `PROT_I2T` ve `PROT_OC_INST`; BQ de `valid` ise
+  `check_shunt` ile `PROT_SHUNT_OPEN`. ADC geçersizse `PROT_ADC_FAULT` sayımı (aşağıda).
 
 `faults` her çağrıda o tarafın güncel maskesiyle yazılır. Geçersiz turda eşik kontrolleri atlanır, bitler ve
 başlangıç anları olduğu gibi kalır; uzun bozukluğu sensör arızası bitleri yakalar ve veri düzelince hemen kalkar.
@@ -30,6 +31,13 @@ toparlanma eşiğine gelince bit hemen kalkar, bitme gecikmesi yoktur. Süre `ui
 - Şarj zaman aşımı: akım > `LIM_CHG_DIRECTION_MA` kesintisiz `LIM_CHG_TIMEOUT_MS`; eşiğin altında start sıfırlanır,
   bit kalkar.
 - Anlık aşırı akım: I ≥ `LIM_INST_OC_MA` kesintisiz `LIM_INST_OC_DELAY_MS`; I eşiğin altına inince hemen kalkar.
+
+## Şönt kontrolü
+
+ADC (I_SH1) ve BQ (I_AFE) akımlarının deşarj büyüklükleri (şarj 0 sayılır) karşılaştırılır. Fark >
+`LIM_SHUNT_DIFF_MA` (5 A) kesintisiz `LIM_SHUNT_DELAY_MS` (100 ms) sürerse `PROT_SHUNT_OPEN` konur; fark eşiğe
+inince hemen kalkar. ADC ya da BQ verisi geçersizse kontrol atlanır, bit ve başlangıç anı kalır. Yalnız deşarj
+yönünü görür. BQ akımının ADC'ye göre gecikmesi (yük basamağında sahte tetikleme riski) kartta doğrulanmadı.
 
 ## I²t
 

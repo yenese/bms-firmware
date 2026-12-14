@@ -2,9 +2,9 @@
  *
  * @brief Katman 1 koruma: ölçümleri eşiklerle karşılaştırıp aktif arızaları bit maskesi olarak verir.
  *
- * protection_adc_step ProtFast'ta (ADC akımı), protection_bq_step Afe'de (BQ76952 verisi) çağrılır; her
- * biri yalnızca kendi bitlerini günceller ve faults'a o tarafın güncel maskesini yazar. NULL parametrede
- * hiçbir şey yapmaz. FET'e dokunmaz.
+ * protection_adc_step ProtFast'ta (ADC akımı; şönt kontrolü için BQ76952 akımını da alır),
+ * protection_bq_step Afe'de (BQ76952 verisi) çağrılır; her biri yalnızca kendi bitlerini günceller ve
+ * faults'a o tarafın güncel maskesini yazar. NULL parametrede hiçbir şey yapmaz. FET'e dokunmaz.
  */
 
 #ifndef PROTECTION_H
@@ -19,6 +19,7 @@ typedef uint32_t prot_faults_t;
 #define PROT_I2T          (UINT32_C(1) << 0)
 #define PROT_OC_INST      (UINT32_C(1) << 1)
 #define PROT_ADC_FAULT    (UINT32_C(1) << 2)
+#define PROT_SHUNT_OPEN   (UINT32_C(1) << 3)
 #define PROT_CELL_OV      (UINT32_C(1) << 8)
 #define PROT_CELL_UV      (UINT32_C(1) << 9)
 #define PROT_CHG_UT       (UINT32_C(1) << 10)
@@ -31,7 +32,7 @@ typedef uint32_t prot_faults_t;
 
 void protection_init(void);
 
-void protection_adc_step(const meas_adc_t *adc_data, prot_faults_t *faults);
+void protection_adc_step(const meas_adc_t *adc_data, const meas_bq_t *bq_data, prot_faults_t *faults);
 void protection_bq_step(const meas_bq_t *bq_data, prot_faults_t *faults);
 
 #endif /* PROTECTION_H */

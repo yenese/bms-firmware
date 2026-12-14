@@ -6,7 +6,7 @@
  * FreeRTOS numarası, yığın: word). ProtFast ADC kesmesinin bildirimiyle measurement_adc_step,
  * Afe her 63 ms'de measurement_bq_step çalıştırır; ProtFast bildirim gelmese de 5 ms sonunda aynı
  * adımı koşturur (ADC durması sensör arızası olarak görülür). Her step'ten sonra protection_*_step
- * çağrılır; ölçümler ve arıza maskeleri mailbox'lara yazılır. ProtFast,
+ * çağrılır (ProtFast BQ kutusunu da okuyup verir); ölçümler ve arıza maskeleri mailbox'lara yazılır. ProtFast,
  * Afe ve StateMachine her tur sonunda Supervisor'a bit gönderir (BQ arızası Afe'nin bitini
  * engellemez); Supervisor üç bit de geldiyse IWDG'yi besler. Bütün UART ve driver init işleri
  * ile measurement_init ilk FreeRTOS çağrısından önce yapılır. Supervisor besleme yaptıkça
@@ -14,9 +14,10 @@
  * StateMachine arıza maskesi değişince (ProtFast/Afe uyandırır), komut gelince ya da en geç 2 ms'de
  * bir çalışır; mailbox'ları okuyup sm_data_t'yi doldurur ve statemachine_step'i çağırır (kutu boşsa
  * veri geçersiz sayılır). system_send_command komutu 4 elemanlı kuyruğa yazar ve görevi uyandırır,
- * kuyruk doluysa atar; her turda bir komut işlenir. StateMachine görevi balancing_step'i de çağırır.
+ * kuyruk doluysa atar; her turda bir komut işlenir. StateMachine görevi balancing_step ve leds_step'i de çağırır.
  * Comms görevi 100 ms'de bir aynı kutuları okuyup cli_step'i çağırır ve dönen komutu kuyruğa gönderir;
  * COMMS_DEBUG_CLI 0 ise komut satırı çalışmaz. Flash hazırsa açılışta storage_init çağrılır.
+ * PC6 (Katman 2 FAULT) yükselen kenarında fault_isr StateMachine'i uyandırır.
  */
 
 #include <stdbool.h>
@@ -38,6 +39,7 @@
 #include "protection.h"
 #include "statemachine.h"
 #include "balancing.h"
+#include "leds.h"
 #include "cli.h"
 #include "storage.h"
 #include "bsp_adc.h"
@@ -151,6 +153,7 @@ static rtos_mailbox_t mailboxes[MB_COUNT] =
 static void protfast_task(void *arg)
 {
     meas_adc_t adc;
+    meas_bq_t bq;
     prot_faults_t faults = 0U;
     prot_faults_t last_faults = 0U;
 
@@ -164,7 +167,9 @@ static void protfast_task(void *arg)
         {
             adc.time_ms = HAL_GetTick();
         }
-        protection_adc_step(&adc, &faults);
+        (void)memset(&bq, 0, sizeof(bq));
+        (void)xQueuePeek(mailboxes[MB_BQ].handle, &bq, 0U);
+        protection_adc_step(&adc, &bq, &faults);
         (void)xQueueOverwrite(mailboxes[MB_ADC].handle, &adc);
         (void)xQueueOverwrite(mailboxes[MB_PROT_ADC].handle, &faults);
         if (faults != last_faults)
@@ -213,6 +218,7 @@ static void state_task(void *arg)
         data.command = command;
         statemachine_step(&data);
         balancing_step(&bq, data.faults, data.now_ms);
+        leds_step(data.faults, data.now_ms);
 
         (void)xTaskNotify(tasks[TASK_SUPERVISOR].handle, HB_STATE, eSetBits);
     }
@@ -362,6 +368,18 @@ static void adc_isr(void)
     portYIELD_FROM_ISR(woken);
 }
 
+static void fault_isr(void)
+{
+    BaseType_t woken = pdFALSE;
+
+    if (tasks[TASK_STATE].handle == NULL)
+    {
+        return;
+    }
+    vTaskNotifyGiveFromISR(tasks[TASK_STATE].handle, &woken);
+    portYIELD_FROM_ISR(woken);
+}
+
 static void report_init_error(const char *name, bms_status_t status)
 {
     char msg[MSG_LEN];
@@ -435,11 +453,15 @@ void system_start(void)
     }
 
     bsp_adc_set_callback(adc_isr);
+    bsp_gpio_set_fault_callback(fault_isr);
 }
 
 void system_halt(void)
 {
     __disable_irq();
+    bsp_fet_off(FET_CHG);
+    bsp_fet_off(FET_DSG);
+    bsp_fet_off(FET_PRECHG);
     (void)bsp_iwdg_start();
     for (;;)
     {

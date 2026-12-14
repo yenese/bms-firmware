@@ -23,6 +23,7 @@ static uint32_t charging_since_ms;
 static uint32_t instant_overcurrent_since_ms;
 static uint32_t bq_fault_since_ms;
 static uint32_t adc_fault_since_ms;
+static uint32_t shunt_since_ms;
 static uint32_t last_adc_time_ms;
 static int64_t  i2t_heat_bucket;
 
@@ -32,6 +33,7 @@ static void check_voltage(const meas_bq_t *bq_data);
 static void check_temperature(const meas_bq_t *bq_data);
 static void check_charge_current(const meas_bq_t *bq_data);
 static void check_discharge_current(const meas_adc_t *adc_data);
+static void check_shunt(const meas_adc_t *adc_data, const meas_bq_t *bq_data);
 
 void protection_init(void)
 {
@@ -48,6 +50,7 @@ void protection_init(void)
     instant_overcurrent_since_ms = 0U;
     bq_fault_since_ms = 0U;
     adc_fault_since_ms = 0U;
+    shunt_since_ms = 0U;
     last_adc_time_ms = 0U;
     i2t_heat_bucket = 0;
 }
@@ -80,15 +83,19 @@ void protection_bq_step(const meas_bq_t *bq_data, prot_faults_t *faults)
     *faults = bq_bits;
 }
 
-void protection_adc_step(const meas_adc_t *adc_data, prot_faults_t *faults)
+void protection_adc_step(const meas_adc_t *adc_data, const meas_bq_t *bq_data, prot_faults_t *faults)
 {
-    if ((adc_data == NULL) || (faults == NULL))
+    if ((adc_data == NULL) || (bq_data == NULL) || (faults == NULL))
     {
         return;
     }
     if (adc_data->valid)
     {
         check_discharge_current(adc_data);
+        if (bq_data->valid)
+        {
+            check_shunt(adc_data, bq_data);
+        }
         adc_fault_since_ms = 0U;
         adc_bits &= ~PROT_ADC_FAULT;
     }
@@ -365,5 +372,29 @@ static void check_discharge_current(const meas_adc_t *adc_data)
     {
         instant_overcurrent_since_ms = 0U;
         adc_bits &= ~PROT_OC_INST;
+    }
+}
+
+static void check_shunt(const meas_adc_t *adc_data, const meas_bq_t *bq_data)
+{
+    int32_t sh_ma = (adc_data->current_ma < 0) ? -adc_data->current_ma : 0;
+    int32_t afe_ma = (bq_data->current_ma < 0) ? -bq_data->current_ma : 0;
+    int32_t diff_ma = (sh_ma > afe_ma) ? (sh_ma - afe_ma) : (afe_ma - sh_ma);
+
+    if (diff_ma > LIM_SHUNT_DIFF_MA)
+    {
+        if (shunt_since_ms == 0U)
+        {
+            shunt_since_ms = adc_data->time_ms;
+        }
+        if ((adc_data->time_ms - shunt_since_ms) >= LIM_SHUNT_DELAY_MS)
+        {
+            adc_bits |= PROT_SHUNT_OPEN;
+        }
+    }
+    else
+    {
+        shunt_since_ms = 0U;
+        adc_bits &= ~PROT_SHUNT_OPEN;
     }
 }

@@ -3,6 +3,8 @@
  * @brief GPIO erişimi (çıkışlar ve ham pin okuma), HAL üzerinden. Enum -> port/pin eşlemesi tablolardadır.
  */
 
+#include <stddef.h>
+
 #include "bsp_gpio.h"
 #include "board.h"
 
@@ -15,7 +17,10 @@ typedef struct
 static const pin_map_t led_map[LED_COUNT] =
 {
     [LED_HEARTBEAT] = { LED_HEARTBEAT_PORT, LED_HEARTBEAT_PIN },
-    [LED_RED]       = { LED_RED_PORT,       LED_RED_PIN }
+    [LED_FAULT]     = { LED_FAULT_PORT,     LED_FAULT_PIN },
+    [LED_DSG]       = { LED_DSG_PORT,       LED_DSG_PIN },
+    [LED_CHG]       = { LED_CHG_PORT,       LED_CHG_PIN },
+    [LED_BAL]       = { LED_BAL_PORT,       LED_BAL_PIN }
 };
 
 static const pin_map_t pin_map[PIN_COUNT] =
@@ -30,6 +35,8 @@ static const pin_map_t fet_map[FET_COUNT] =
     [FET_CHG]    = { FET_CHG_PORT,    FET_CHG_PIN },
     [FET_PRECHG] = { FET_PRECHG_PORT, FET_PRECHG_PIN }
 };
+
+static void (*volatile fault_cb)(void);
 
 static void write_pin(const pin_map_t *map, bool on)
 {
@@ -101,4 +108,23 @@ uint8_t bsp_pin_read(pin_t pin)
         level = read_high(&pin_map[pin]) ? 1U : 0U;
     }
     return level;
+}
+
+void bsp_gpio_set_fault_callback(void (*cb)(void))
+{
+    fault_cb = cb;
+}
+
+void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
+{
+    void (*cb)(void);
+
+    if (GPIO_Pin == L2_FAULT_PIN)
+    {
+        cb = fault_cb;
+        if (cb != NULL)
+        {
+            cb();
+        }
+    }
 }

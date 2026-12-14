@@ -7,19 +7,23 @@ DSG'nin ön şarj sırası için küçük bir adım değişkeni (`dsg_step`) tut
 ## Arayüz
 
 - `statemachine_step(const sm_data_t *data)`: StateMachine görevi her uyanışta bir kez çağırır. NULL'da hiçbir
-  şey yapmaz.
+  şey yapmaz. PC6 yükselen kenarı EXTI kesmesiyle görevi hemen uyandırır; FET'leri yine yalnız bu fonksiyon kapatır,
+  2 ms'lik yoklama yedektir.
+- `bool statemachine_fault_waiting(void)`: bir yön arıza (`LATCHED_FAULTS`), PC6 ya da ön şarj zaman aşımı yüzünden
+  komut bekliyorsa `true` (arıza LED'i `LED_FAULT`, kırmızı, için). Elle OFF sayılmaz; o yönün ON komutu kabul
+  edilince silinir.
 - `sm_data_t`: `now_ms` (`HAL_GetTick`), `faults` (ADC | BQ koruma maskesi), `adc_valid`, `bq_valid`,
   `pack_n_mv` (ADC ölçümü), `command`.
 - `sm_command_t`: `CMD_NONE`, `CMD_CHG_ON`, `CMD_CHG_OFF`, `CMD_DSG_ON`, `CMD_DSG_OFF`, `CMD_ALL_ON`, `CMD_ALL_OFF`.
-  Komutlar `system_send_command()` ile kuyruğa yazılır (şimdilik çağıran yok; UART CLI / CAN).
+  Komutlar `system_send_command()` ile kuyruğa yazılır (çağıran: UART CLI; CAN henüz yok).
 
 ## Arıza şablonları
 
 | Şablon | Bitler | Anlamı |
 |---|---|---|
-| `CHG_BLOCKING` | CELL_OV, CHG_UT, CHG_OT, CHG_OC, CHG_TIMEOUT, DSG_UT, DSG_OT, BQ_FAULT | CHG kapanır |
-| `DSG_BLOCKING` | CELL_UV, I2T, OC_INST, ADC_FAULT, DSG_UT, DSG_OT, BQ_FAULT | DSG ve PRECHG kapanır |
-| `LATCHED_FAULTS` | OC_INST, CHG_OC, CHG_TIMEOUT, ADC_FAULT, BQ_FAULT | Arıza geçince komut bekler |
+| `CHG_BLOCKING` | CELL_OV, CHG_UT, CHG_OT, CHG_OC, CHG_TIMEOUT, DSG_UT, DSG_OT, SHUNT_OPEN, BQ_FAULT | CHG kapanır |
+| `DSG_BLOCKING` | CELL_UV, I2T, OC_INST, ADC_FAULT, DSG_UT, DSG_OT, SHUNT_OPEN, BQ_FAULT | DSG ve PRECHG kapanır |
+| `LATCHED_FAULTS` | OC_INST, CHG_OC, CHG_TIMEOUT, ADC_FAULT, SHUNT_OPEN, BQ_FAULT | Arıza geçince komut bekler |
 
 `LATCHED_FAULTS`'ta olmayanlar (OV, UV, sıcaklıklar, I²t) geçince yön kendiliğinden açılır. Bitlerden gelmeyen iki
 komut bekleyen durum: PC6 = 1 (iki yön) ve ön şarj zaman aşımı (DSG).

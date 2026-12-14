@@ -57,6 +57,12 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
+#define LED_DSG_Pin GPIO_PIN_2
+#define LED_DSG_GPIO_Port GPIOE
+#define LED_CHG_Pin GPIO_PIN_3
+#define LED_CHG_GPIO_Port GPIOE
+#define LED_BAL_Pin GPIO_PIN_4
+#define LED_BAL_GPIO_Port GPIOE
 #define PACK_SENSE_Pin GPIO_PIN_0
 #define PACK_SENSE_GPIO_Port GPIOA
 #define INA_ADC_Pin GPIO_PIN_1
@@ -67,6 +73,7 @@ void Error_Handler(void);
 #define LED_FAULT_GPIO_Port GPIOB
 #define FAULT_MCU_Pin GPIO_PIN_6
 #define FAULT_MCU_GPIO_Port GPIOC
+#define FAULT_MCU_EXTI_IRQn EXTI9_5_IRQn
 #define MCU_EN_Pin GPIO_PIN_7
 #define MCU_EN_GPIO_Port GPIOC
 #define CHG_EN_Pin GPIO_PIN_8

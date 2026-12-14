@@ -12,8 +12,7 @@
  * Açılışta bayraklar false olduğu için ilk geçerli veride iki yön açılır.
  * 3. adımda DSG doğrudan açılmaz, ön şarj başlar (PRECHG). update_dsg_step: PACK_N 2 V altına inince (ADC geçerli)
  * DSG açılır, 5 ms birlikte açık kalır, sonra PRECHG kapanır; 100 ms'de bitmezse PRECHG kapanır ve DSG komut bekler.
- * DSG'nin kapandığı her yerde ön şarj iptal edilir (dsg_step = DSG_OFF).
- */
+ * DSG'nin kapandığı her yerde ön şarj iptal edilir (dsg_step = DSG_OFF). */
 
 #include <stddef.h>
 #include "statemachine.h"
@@ -27,6 +26,7 @@
                       PROT_CHG_TIMEOUT | \
                       PROT_DSG_UT      | \
                       PROT_DSG_OT      | \
+                      PROT_SHUNT_OPEN  | \
                       PROT_BQ_FAULT)
 
 #define DSG_BLOCKING (PROT_CELL_UV     | \
@@ -35,16 +35,20 @@
                       PROT_ADC_FAULT   | \
                       PROT_DSG_UT      | \
                       PROT_DSG_OT      | \
+                      PROT_SHUNT_OPEN  | \
                       PROT_BQ_FAULT)
 
 #define LATCHED_FAULTS (PROT_OC_INST     | \
                         PROT_CHG_OC      | \
                         PROT_CHG_TIMEOUT | \
                         PROT_ADC_FAULT   | \
+                        PROT_SHUNT_OPEN  | \
                         PROT_BQ_FAULT)
 
 static bool chg_wait_cmd = false;
 static bool dsg_wait_cmd = false;
+static bool chg_fault_wait = false;
+static bool dsg_fault_wait = false;
 
 typedef enum
 {
@@ -85,6 +89,7 @@ static void handle_command(sm_command_t command, prot_faults_t faults, bool safe
         if (safe_to_open && !chg_is_blocked(faults))
         {
             chg_wait_cmd = false;
+            chg_fault_wait = false;
         }
         break;
 
@@ -92,6 +97,7 @@ static void handle_command(sm_command_t command, prot_faults_t faults, bool safe
         if (safe_to_open && !dsg_is_blocked(faults))
         {
             dsg_wait_cmd = false;
+            dsg_fault_wait = false;
         }
         break;
 
@@ -99,10 +105,12 @@ static void handle_command(sm_command_t command, prot_faults_t faults, bool safe
         if (safe_to_open && !chg_is_blocked(faults))
         {
             chg_wait_cmd = false;
+            chg_fault_wait = false;
         }
         if (safe_to_open && !dsg_is_blocked(faults))
         {
             dsg_wait_cmd = false;
+            dsg_fault_wait = false;
         }
         break;
 
@@ -158,6 +166,7 @@ static void update_dsg_step(const sm_data_t *data)
             bsp_fet_off(FET_PRECHG);
             dsg_step = DSG_OFF;
             dsg_wait_cmd = true;
+            dsg_fault_wait = true;
         }
         break;
 
@@ -201,6 +210,8 @@ void statemachine_step(const sm_data_t *data)
         dsg_step = DSG_OFF;
         chg_wait_cmd = true;
         dsg_wait_cmd = true;
+        chg_fault_wait = true;
+        dsg_fault_wait = true;
     }
     if (chg_is_blocked(data->faults))
     {
@@ -208,6 +219,7 @@ void statemachine_step(const sm_data_t *data)
         if (chg_needs_command(data->faults))
         {
             chg_wait_cmd = true;
+            chg_fault_wait = true;
         }
     }
     if (dsg_is_blocked(data->faults))
@@ -218,6 +230,7 @@ void statemachine_step(const sm_data_t *data)
         if (dsg_needs_command(data->faults))
         {
             dsg_wait_cmd = true;
+            dsg_fault_wait = true;
         }
     }
 
@@ -235,4 +248,9 @@ void statemachine_step(const sm_data_t *data)
     }
 
     update_dsg_step(data);
+}
+
+bool statemachine_fault_waiting(void)
+{
+    return chg_fault_wait || dsg_fault_wait;
 }

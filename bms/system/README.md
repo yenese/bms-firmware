@@ -36,8 +36,9 @@ Dört tek elemanlı statik kuyruk (`rtos_mailbox_init()`, `xQueueCreateStatic`, 
 (`meas_adc_t`), `mailboxes[MB_BQ]` (`meas_bq_t`), `mailboxes[MB_PROT_ADC]` ve `mailboxes[MB_PROT_BQ]` (`prot_faults_t`). Oluşturma `system_start()` içinde, driver init'lerinden sonra ve görevlerden önce;
 NULL dönerse `system_halt()`. `measurement_init()` driver init'leriyle birlikte, FreeRTOS öncesi çağrılır.
 
-- ProtFast: ADC bildirimi gelse de 5 ms zaman aşımı dolsa da `measurement_adc_step()`,
-  `protection_adc_step(&adc, &faults)`, ölçümü `MB_ADC`'ye, maskeyi `MB_PROT_ADC`'ye
+- ProtFast: ADC bildirimi gelse de 5 ms zaman aşımı dolsa da `measurement_adc_step()`, `MB_BQ`'yu
+  `xQueuePeek` ile okur (kutu boşsa `valid = false` kalır),
+  `protection_adc_step(&adc, &bq, &faults)`, ölçümü `MB_ADC`'ye, maskeyi `MB_PROT_ADC`'ye
   `xQueueOverwrite`, maske değiştiyse StateMachine'i uyandırır (`xTaskNotifyGive`), sonra heartbeat. ADC durursa ölçüm geçersiz sayılır, `time_ms` 0 ise `HAL_GetTick()` yazılır ve 100 ms (`LIM_ADC_FAULT_MS`)
   sonra ADC sensör arızası bildirilir; reset olmaz.
 - Afe: `vTaskDelayUntil` sonrası `measurement_bq_step()`, `time_ms = HAL_GetTick()`,
@@ -53,8 +54,9 @@ NULL dönerse `system_halt()`. `measurement_init()` driver init'leriyle birlikte
   Komut kuyruğundan en fazla bir komut alınır (yoksa `CMD_NONE`). `sm_data_t` doldurulur (`now_ms = HAL_GetTick()`,
   `faults = ADC | BQ`, `adc_valid`, `bq_valid`, `pack_n_mv = adc.pack_n_mv`, `command`), `statemachine_step()`
   çağrılır, sonra heartbeat. `statemachine_step()`'in hemen ardından aynı `meas_bq_t`, `faults` ve `now_ms` ile
-  `balancing_step()` (`app/hw_control`) çağrılır.
-- Uyandıranlar: ProtFast ve Afe (maske değişince), `system_send_command()`; hiçbiri yoksa 2 ms zaman aşımı.
+  `balancing_step()`, sonra `leds_step(faults, now_ms)` (`app/hw_control`) çağrılır.
+- Uyandıranlar: ProtFast ve Afe (maske değişince), `system_send_command()`, PC6 yükselen kenarı (`fault_isr`,
+  `bsp_gpio_set_fault_callback` ile görevlerden sonra kaydedilir); hiçbiri yoksa 2 ms zaman aşımı.
 - Komut kuyruğu: statik, `COMMAND_QUEUE_DEPTH` = 4 eleman `sm_command_t` (`xQueueCreateStatic`, görevlerden önce;
   NULL → `system_halt()`). `system_send_command(cmd)` görev bağlamından çağrılır: kuyruğa yazar (doluysa komut atılır)
   ve StateMachine'i uyandırır. Her turda bir komut işlenir. Çağıran: Comms görevi (UART CLI); CAN henüz yok.
@@ -115,7 +117,8 @@ Bütün UART ve driver init işleri ilk FreeRTOS çağrısından önce yapılır
 - Driver init hatası: UART'a yazılır, açılış sürer. ADC çalışmazsa ProtFast yine heartbeat verir; ADC sensör arızası
   koruma maskesinde görünür.
 - `xTaskCreateStatic` NULL dönerse, yığın taşması kancası (`vApplicationStackOverflowHook`) ya da IWDG
-  başlatılamazsa `system_halt()`: kesmeler kapanır, IWDG başlatılır, sonsuz döngü, reset.
+  başlatılamazsa `system_halt()`: kesmeler kapanır, CHG/DSG/PRECHG FET'leri kapatılır, IWDG başlatılır, sonsuz döngü,
+  reset.
 - CubeMX'in `Error_Handler()` fonksiyonu da `system_halt()` çağırır. `HAL_IWDG_Init` IWDG'yi ilk adımında
   başlattığı için kesmeler kapalıyken tick ilerlemese de reset gelir.
 
