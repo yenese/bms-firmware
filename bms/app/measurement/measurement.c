@@ -2,10 +2,10 @@
  *
  * @brief ADC ham verisini mA / mV'a, BQ76952 ölçümlerini mV / mA / 0,1 °C yapılmış çıktıya çevirir.
  *
- * ADC yolunda ara hesaplar 64 bit yapılır ve tek bölme en sonda yapılır (ara yuvarlama yok); sonuç tipine sığmazsa tur geçersiz sayılır. Geçersiz turda ölçüm
- * alanları 0'dır (son iyi değer tutulmaz); ADC okunabildiyse seq ve time_ms yine yazılır. BQ yolunda ilk
- * başarısız okumada tur bırakılır. BQ init başarısızsa sonraki turda yeniden denenir; iletişim hatası
- * yeniden init'e yol açmaz.
+ * ADC yolunda ara hesaplar 64 bit yapılır ve tek bölme en sonda yapılır (ara yuvarlama yok); sonuç tipine ya da makullük
+ * aralığına sığmazsa tur geçersiz sayılır. Geçersiz turda ölçüm alanları 0'dır (son iyi değer tutulmaz); ADC okunabildiyse
+ * seq ve time_ms yine yazılır. BQ yolunda ilk başarısız okumada tur bırakılır; makullük/çapraz kontrolden geçemeyen veri
+ * geçersiz sayılır. Ardışık iletişim hatasında BQ yeniden init edilir, hazır değilken belirli aralıkla yeniden denenir.
  */
 
 #include <stdbool.h>
@@ -15,18 +15,24 @@
 
 #include "measurement.h"
 #include "board.h"
+#include "bms_limits.h"
 #include "bms_status.h"
 #include "bms_types.h"
 #include "bq76952.h"
+#include "bq76952_regs.h"
 #include "bsp_adc.h"
+#include "bsp_gpio.h"
 
-#define ADC_FULL_SCALE_COUNTS 4095U
-#define PACK_MV_MAX           65535U
+#define ADC_FULL_SCALE_COUNTS     4095U
+#define BQ_COMM_FAIL_REINIT_COUNT 16U
+#define BQ_INIT_RETRY_CYCLES      8U
 
 static const uint8_t cell_inputs[MEAS_CELL_COUNT] = BOARD_AFE_CELL_INPUTS;
 
 static bq76952_dev_t dev;
-static bool bq_ready;
+static bool          bq_ready         = false;
+static uint32_t      comm_fail_count  = 0U;
+static uint32_t      init_wait_cycles = 0U;
 
 static bool convert_adc(const adc_raw_t *raw, bms_ma_t *current_ma, bms_pack_mv_t *pack_n_mv)
 {
@@ -53,13 +59,14 @@ static bool convert_adc(const adc_raw_t *raw, bms_ma_t *current_ma, bms_pack_mv_
     }
 
     pack_n = ((uint64_t)raw->pack * vdda * ADC_PACK_SCALE_NUM) / ((uint64_t)ADC_FULL_SCALE_COUNTS * ADC_PACK_SCALE_DEN);
-    if (pack_n > PACK_MV_MAX)
+    if (pack_n > LIM_MEAS_PACK_N_MAX_MV)
     {
         return false;
     }
 
     *current_ma = -(bms_ma_t)ma;
     *pack_n_mv = (bms_pack_mv_t)pack_n;
+
     return true;
 }
 
@@ -100,10 +107,92 @@ static bms_status_t read_bq(meas_bq_t *bq_data)
     return bq76952_read_temp(&dev, BQ76952_TEMP_TS1, &bq_data->temp_dc[MEAS_TEMP_TS1]);
 }
 
+static bool ensure_bq_ready(void)
+{
+    if (bq_ready)
+    {
+        return true;
+    }
+
+    if (init_wait_cycles > 0U)
+    {
+        init_wait_cycles--;
+        return false;
+    }
+
+    if (bq76952_init(&dev) == BMS_OK)
+    {
+        bq_ready = true;
+        comm_fail_count = 0U;
+        init_wait_cycles = 0U;
+        return true;
+    }
+
+    init_wait_cycles = BQ_INIT_RETRY_CYCLES - 1U;
+    return false;
+}
+
+static void handle_comm_result(bms_status_t st)
+{
+    if (st == BMS_OK)
+    {
+        comm_fail_count = 0U;
+        return;
+    }
+
+    comm_fail_count++;
+    if (comm_fail_count >= BQ_COMM_FAIL_REINIT_COUNT)
+    {
+        bq_ready = false;
+        comm_fail_count = 0U;
+        init_wait_cycles = 0U;
+    }
+}
+
+static bool bq_is_plausible(const meas_bq_t *bq_data)
+{
+    int32_t cell_sum_mv = 0;
+    int32_t stack_diff_mv;
+    uint32_t i;
+
+    for (i = 0U; i < MEAS_CELL_COUNT; i++)
+    {
+        if ((bq_data->cell_mv[i] < LIM_MEAS_CELL_MIN_MV) ||
+            (bq_data->cell_mv[i] > LIM_MEAS_CELL_MAX_MV))
+        {
+            return false;
+        }
+        cell_sum_mv += (int32_t)bq_data->cell_mv[i];
+    }
+
+    stack_diff_mv = cell_sum_mv - (int32_t)bq_data->stack_mv;
+    if (stack_diff_mv < 0)
+    {
+        stack_diff_mv = -stack_diff_mv;
+    }
+    if (stack_diff_mv > LIM_MEAS_STACK_DIFF_MAX_MV)
+    {
+        return false;
+    }
+
+    for (i = 0U; i < MEAS_TEMP_COUNT; i++)
+    {
+        if ((bq_data->temp_dc[i] < LIM_MEAS_TEMP_MIN_DC) ||
+            (bq_data->temp_dc[i] > LIM_MEAS_TEMP_MAX_DC))
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
 void measurement_init(void)
 {
     (void)memset(&dev, 0, sizeof(dev));
     bq_ready = false;
+    comm_fail_count = 0U;
+    init_wait_cycles = 0U;
 }
 
 void measurement_adc_step(meas_adc_t *adc_data)
@@ -124,6 +213,7 @@ void measurement_adc_step(meas_adc_t *adc_data)
     {
         adc_data->seq = raw.seq;
         adc_data->time_ms = raw.time_ms;
+
         ok = convert_adc(&raw, &current_ma, &pack_n_mv);
     }
 
@@ -137,6 +227,7 @@ void measurement_adc_step(meas_adc_t *adc_data)
 
 void measurement_bq_step(meas_bq_t *bq_data)
 {
+    bms_status_t st;
     bool ok = false;
 
     if (bq_data == NULL)
@@ -146,14 +237,11 @@ void measurement_bq_step(meas_bq_t *bq_data)
 
     (void)memset(bq_data, 0, sizeof(*bq_data));
 
-    if (!bq_ready)
+    if (ensure_bq_ready())
     {
-        bq_ready = (bq76952_init(&dev) == BMS_OK);
-    }
-
-    if (bq_ready)
-    {
-        ok = (read_bq(bq_data) == BMS_OK);
+        st = read_bq(bq_data);
+        handle_comm_result(st);
+        ok = (st == BMS_OK) && bq_is_plausible(bq_data);
     }
 
     if (ok)
@@ -164,4 +252,61 @@ void measurement_bq_step(meas_bq_t *bq_data)
     {
         (void)memset(bq_data, 0, sizeof(*bq_data));
     }
+}
+
+static bool bq_has_active_alarm(const meas_bq_alarm_t *alarm_data)
+{
+    return ((alarm_data->safety_a | alarm_data->safety_b | alarm_data->safety_c |
+             alarm_data->pf_a | alarm_data->pf_b | alarm_data->pf_c | alarm_data->pf_d) != 0U);
+}
+
+void measurement_bq_alarm_step(meas_bq_alarm_t *alarm_data)
+{
+    bq76952_safety_t safety;
+    bq76952_pf_t pf;
+    bool triggered;
+
+    if (alarm_data == NULL)
+    {
+        return;
+    }
+
+    (void)memset(alarm_data, 0, sizeof(*alarm_data));
+    if (!bq_ready)
+    {
+        return;
+    }
+
+    if (bq76952_read_alarm_status(&dev, &alarm_data->alarm_status) != BMS_OK)
+    {
+        return;
+    }
+
+    triggered = ((alarm_data->alarm_status & (BQ76952_ALARM_SSA | BQ76952_ALARM_SSBC | BQ76952_ALARM_PF)) != 0U) ||
+                (bsp_pin_read(PIN_BQ_ALERT) == 0U);
+    if (!triggered)
+    {
+        alarm_data->valid = true;
+        return;
+    }
+
+    if ((bq76952_read_safety(&dev, &safety) != BMS_OK) || (bq76952_read_pf(&dev, &pf) != BMS_OK))
+    {
+        return;
+    }
+
+    alarm_data->safety_a = safety.status_a;
+    alarm_data->safety_b = safety.status_b;
+    alarm_data->safety_c = safety.status_c;
+    alarm_data->pf_a = pf.status_a;
+    alarm_data->pf_b = pf.status_b;
+    alarm_data->pf_c = pf.status_c;
+    alarm_data->pf_d = pf.status_d;
+
+    if (!bq_has_active_alarm(alarm_data) && (alarm_data->alarm_status != 0U))
+    {
+        (void)bq76952_clear_alarm(&dev, alarm_data->alarm_status);
+    }
+
+    alarm_data->valid = true;
 }

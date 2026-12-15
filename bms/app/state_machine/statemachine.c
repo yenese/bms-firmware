@@ -18,6 +18,7 @@
 #include "statemachine.h"
 #include "bms_limits.h"
 #include "bsp_gpio.h"
+#include "sw_timer.h"
 
 #define CHG_BLOCKING (PROT_CELL_OV     | \
                       PROT_CHG_UT      | \
@@ -27,7 +28,8 @@
                       PROT_DSG_UT      | \
                       PROT_DSG_OT      | \
                       PROT_SHUNT_OPEN  | \
-                      PROT_BQ_FAULT)
+                      PROT_BQ_FAULT    | \
+                      PROT_BQ_ALARM)
 
 #define DSG_BLOCKING (PROT_CELL_UV     | \
                       PROT_I2T         | \
@@ -36,19 +38,21 @@
                       PROT_DSG_UT      | \
                       PROT_DSG_OT      | \
                       PROT_SHUNT_OPEN  | \
-                      PROT_BQ_FAULT)
+                      PROT_BQ_FAULT    | \
+                      PROT_BQ_ALARM)
 
 #define LATCHED_FAULTS (PROT_OC_INST     | \
                         PROT_CHG_OC      | \
                         PROT_CHG_TIMEOUT | \
                         PROT_ADC_FAULT   | \
                         PROT_SHUNT_OPEN  | \
-                        PROT_BQ_FAULT)
+                        PROT_BQ_FAULT    | \
+                        PROT_BQ_ALARM)
 
 static bool chg_wait_cmd = false;
 static bool dsg_wait_cmd = false;
-static bool chg_fault_wait = false;
-static bool dsg_fault_wait = false;
+static volatile bool chg_fault_wait = false;
+static volatile bool dsg_fault_wait = false;
 
 typedef enum
 {
@@ -58,8 +62,8 @@ typedef enum
     DSG_ON
 } dsg_step_t;
 
-static dsg_step_t    dsg_step      = DSG_OFF;
-static bms_time_ms_t step_start_ms = 0U;
+static dsg_step_t dsg_step = DSG_OFF;
+static sw_timer_t step_timer;
 
 static bool chg_is_blocked(prot_faults_t faults)
 {
@@ -123,6 +127,7 @@ static void handle_command(sm_command_t command, prot_faults_t faults, bool safe
         bsp_fet_off(FET_DSG);
         bsp_fet_off(FET_PRECHG);
         dsg_step = DSG_OFF;
+        sw_timer_stop(&step_timer);
         dsg_wait_cmd = true;
         break;
 
@@ -131,6 +136,7 @@ static void handle_command(sm_command_t command, prot_faults_t faults, bool safe
         bsp_fet_off(FET_DSG);
         bsp_fet_off(FET_PRECHG);
         dsg_step = DSG_OFF;
+        sw_timer_stop(&step_timer);
         chg_wait_cmd = true;
         dsg_wait_cmd = true;
         break;
@@ -147,8 +153,6 @@ static bool precharge_ok(const sm_data_t *data)
 
 static void update_dsg_step(const sm_data_t *data)
 {
-    bms_time_ms_t elapsed_ms = data->now_ms - step_start_ms;
-
     switch (dsg_step)
     {
     case DSG_OFF:
@@ -159,22 +163,24 @@ static void update_dsg_step(const sm_data_t *data)
         {
             bsp_fet_on(FET_DSG);
             dsg_step = DSG_HANDOVER;
-            step_start_ms = data->now_ms;
+            sw_timer_start(&step_timer, data->now_ms);
         }
-        else if (elapsed_ms >= LIM_PRECHG_TIMEOUT_MS)
+        else if (sw_timer_expired(&step_timer, data->now_ms, LIM_PRECHG_TIMEOUT_MS))
         {
             bsp_fet_off(FET_PRECHG);
             dsg_step = DSG_OFF;
+            sw_timer_stop(&step_timer);
             dsg_wait_cmd = true;
             dsg_fault_wait = true;
         }
         break;
 
     case DSG_HANDOVER:
-        if (elapsed_ms >= LIM_PRECHG_OVERLAP_MS)
+        if (sw_timer_expired(&step_timer, data->now_ms, LIM_PRECHG_OVERLAP_MS))
         {
             bsp_fet_off(FET_PRECHG);
             dsg_step = DSG_ON;
+            sw_timer_stop(&step_timer);
         }
         break;
 
@@ -185,6 +191,7 @@ static void update_dsg_step(const sm_data_t *data)
         bsp_fet_off(FET_DSG);
         bsp_fet_off(FET_PRECHG);
         dsg_step = DSG_OFF;
+        sw_timer_stop(&step_timer);
         break;
     }
 }
@@ -208,11 +215,13 @@ void statemachine_step(const sm_data_t *data)
         bsp_fet_off(FET_DSG);
         bsp_fet_off(FET_PRECHG);
         dsg_step = DSG_OFF;
+        sw_timer_stop(&step_timer);
         chg_wait_cmd = true;
         dsg_wait_cmd = true;
         chg_fault_wait = true;
         dsg_fault_wait = true;
     }
+
     if (chg_is_blocked(data->faults))
     {
         bsp_fet_off(FET_CHG);
@@ -222,11 +231,13 @@ void statemachine_step(const sm_data_t *data)
             chg_fault_wait = true;
         }
     }
+
     if (dsg_is_blocked(data->faults))
     {
         bsp_fet_off(FET_DSG);
         bsp_fet_off(FET_PRECHG);
         dsg_step = DSG_OFF;
+        sw_timer_stop(&step_timer);
         if (dsg_needs_command(data->faults))
         {
             dsg_wait_cmd = true;
@@ -240,11 +251,12 @@ void statemachine_step(const sm_data_t *data)
     {
         bsp_fet_on(FET_CHG);
     }
+
     if (safe_to_open && !dsg_is_blocked(data->faults) && !dsg_wait_cmd && (dsg_step == DSG_OFF))
     {
         bsp_fet_on(FET_PRECHG);
         dsg_step = DSG_PRECHG;
-        step_start_ms = data->now_ms;
+        sw_timer_start(&step_timer, data->now_ms);
     }
 
     update_dsg_step(data);

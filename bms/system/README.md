@@ -18,17 +18,17 @@ dizileri `task_id_t` / `mailbox_id_t` enum indisleriyle tutulur. Çalışma anı
 
 | Görev | Öncelik | Yığın (word) | Uyanma |
 |---|---|---|---|
-| ProtFast | 6 | 256 | ADC bildirimi ya da 5 ms zaman aşımı (hangisi önce) |
-| StateMachine | 5 | 256 | Arıza maskesi değişince, komut gelince ya da en geç 2 ms |
-| Afe | 4 | 512 | 63 ms |
+| ProtFast | 7 | 256 | ADC bildirimi ya da 5 ms zaman aşımı (hangisi önce) |
+| StateMachine | 6 | 256 | Arıza maskesi değişince, komut gelince ya da en geç 2 ms |
+| Supervisor | 5 | 256 | 100 ms |
+| Afe | 4 | 512 | `PC11 BQ_ALERT` düşen kenarı veya 63 ms |
 | Estimation | 3 | 512 | 100 ms |
 | Comms | 2 | 512 | 100 ms |
 | Storage | 1 | 256 | 100 ms |
-| Supervisor | 1 | 256 | 100 ms |
 
 Her görevin ayrı fonksiyonu var; uygulama modülleri geldikçe `xxx_step()` çağrılır. Şimdilik ProtFast ve Afe
 `measurement` ve `protection`, StateMachine `statemachine_step` çağırır, Comms dört kutuyu okuyup `cli_step`
-(`app/comms`) çağırır ve dönen komutu `system_send_command()` ile gönderir; diğer gövdeler boştur.
+(`app/comms`) çağırır ve dönen komutu `system_send_command()` ile gönderir; Estimation ve Storage gövdeleri boştur.
 
 ## Ölçüm kuyrukları
 
@@ -41,11 +41,12 @@ NULL dönerse `system_halt()`. `measurement_init()` driver init'leriyle birlikte
   `protection_adc_step(&adc, &bq, &faults)`, ölçümü `MB_ADC`'ye, maskeyi `MB_PROT_ADC`'ye
   `xQueueOverwrite`, maske değiştiyse StateMachine'i uyandırır (`xTaskNotifyGive`), sonra heartbeat. ADC durursa ölçüm geçersiz sayılır, `time_ms` 0 ise `HAL_GetTick()` yazılır ve 100 ms (`LIM_ADC_FAULT_MS`)
   sonra ADC sensör arızası bildirilir; reset olmaz.
-- Afe: `vTaskDelayUntil` sonrası `measurement_bq_step()`, `time_ms = HAL_GetTick()`,
-  `protection_bq_step(&bq, &faults)`, `pack_cells_write_voltages_all(bq.cell_mv, bq.time_ms, bq.valid)` (her tur,
-  geçersiz turda da), ölçümü `MB_BQ`'ya, maskeyi `MB_PROT_BQ`'ya `xQueueOverwrite`, maske değiştiyse
-  StateMachine'i uyandırır, sonra heartbeat. BQ arızası heartbeat'i engellemez.
-- `MB_PROT_ADC` ve `MB_PROT_BQ`: tek elemanlı kuyruk, eleman `prot_faults_t`. Tüketen StateMachine.
+- Afe: `ulTaskNotifyTake` ile `PC11 BQ_ALERT` kesmesini ya da 63 ms dolmasını bekler. 63 ms dolunca
+  `measurement_bq_step()`, `time_ms = HAL_GetTick()`, `protection_bq_step()`, `pack_cells_write_voltages_all()`,
+  `MB_BQ` ve heartbeat işlenir; her uyanışta (PC11 dahil) `measurement_bq_alarm_step()` + `bq_protection_step()`
+  çalışır. İki maskenin birleşimi `MB_PROT_BQ`'ya yazılır, değiştiyse StateMachine uyandırılır. BQ arızası heartbeat'i engellemez.
+- `MB_PROT_ADC` ve `MB_PROT_BQ`: tek elemanlı kuyruk, eleman `prot_faults_t`. Okuyan StateMachine, Comms ve
+  Supervisor (LED'ler).
 
 ## StateMachine görevi ve komut kuyruğu
 
@@ -54,7 +55,7 @@ NULL dönerse `system_halt()`. `measurement_init()` driver init'leriyle birlikte
   Komut kuyruğundan en fazla bir komut alınır (yoksa `CMD_NONE`). `sm_data_t` doldurulur (`now_ms = HAL_GetTick()`,
   `faults = ADC | BQ`, `adc_valid`, `bq_valid`, `pack_n_mv = adc.pack_n_mv`, `command`), `statemachine_step()`
   çağrılır, sonra heartbeat. `statemachine_step()`'in hemen ardından aynı `meas_bq_t`, `faults` ve `now_ms` ile
-  `balancing_step()`, sonra `leds_step(faults, now_ms)` (`app/hw_control`) çağrılır.
+  `balancing_step()` (`app/balancing`) çağrılır.
 - Uyandıranlar: ProtFast ve Afe (maske değişince), `system_send_command()`, PC6 yükselen kenarı (`fault_isr`,
   `bsp_gpio_set_fault_callback` ile görevlerden sonra kaydedilir); hiçbiri yoksa 2 ms zaman aşımı.
 - Komut kuyruğu: statik, `COMMAND_QUEUE_DEPTH` = 4 eleman `sm_command_t` (`xQueueCreateStatic`, görevlerden önce;
@@ -86,11 +87,10 @@ NULL dönerse `system_halt()`. `measurement_init()` driver init'leriyle birlikte
 ## Heartbeat ve IWDG
 
 ProtFast, Afe, StateMachine her tur sonunda Supervisor'a kendi bitini gönderir (`xTaskNotify`, `eSetBits`).
-ProtFast ADC bildirimi gelmese de 5 ms sonunda bit gönderir. Supervisor ilk iş
-`bsp_iwdg_start()` çağırır (başarısızsa `system_halt()`), sonra 100 ms'de bir bitleri beklemesiz okuyup
-temizler; üç bit de varsa `bsp_iwdg_feed()`, yoksa beslemez ve IWDG resetler. Besleme yapılan her 5. turda
-(500 ms) heartbeat LED'i (`LED_HEARTBEAT`, PB10, CubeMX etiketi `LED_OK`) `bsp_led_toggle()` ile değişir: 1 Hz.
-Besleme yapılmayan turda LED'e dokunulmaz; görev takılırsa LED durur.
+ProtFast ADC bildirimi gelmese de 5 ms sonunda bit gönderir. Supervisor görevi açılışta `supervisor_init()`
+çağırır (IWDG başlatır; başarısızsa `system_halt()`), sonra her 100 ms'de bir bitleri beklemesiz okuyup
+temizler, `MB_PROT_ADC` ve `MB_PROT_BQ`'yu `xQueuePeek` ile okur ve `supervisor_step()` (`app/supervisor`)
+çağırır. IWDG besleme, 1 Hz `LED_HEARTBEAT` ve `leds_step()` `app/supervisor` içindedir.
 
 ## ADC kesme köprüsü
 

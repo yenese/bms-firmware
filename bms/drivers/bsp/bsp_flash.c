@@ -69,6 +69,7 @@ bms_status_t bsp_flash_erase(uint32_t page)
         status = hal_to_status(HAL_FLASHEx_Erase(&init, &page_error));
         (void)HAL_FLASH_Lock();
     }
+
     return status;
 }
 
@@ -101,6 +102,7 @@ bms_status_t bsp_flash_write(uint32_t offset, const uint8_t *data, uint32_t len)
         }
         (void)HAL_FLASH_Lock();
     }
+
     return status;
 }
 
@@ -136,5 +138,6 @@ bool bsp_flash_nmi(void)
         ecc_error = true;
         handled = true;
     }
+
     return handled;
 }

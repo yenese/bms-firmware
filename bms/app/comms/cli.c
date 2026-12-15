@@ -17,6 +17,7 @@
 #include "bsp_gpio.h"
 #include "bsp_pwm.h"
 #include "bsp_uart.h"
+#include "sw_timer.h"
 
 #define CLI_LINE_SIZE           32U
 #define CLI_TEXT_SIZE           160U
@@ -24,12 +25,12 @@
 #define CLI_DELETE_CHAR         0x7FU
 #define CLI_TELEMETRY_PERIOD_MS 1000U
 
-static char          line[CLI_LINE_SIZE];
-static uint32_t      line_length       = 0U;
-static bool          line_too_long     = false;
-static bool          telemetry_enabled = true;
-static bms_time_ms_t last_telemetry_ms = 0U;
-static char          tx_text[CLI_TEXT_SIZE];
+static char       line[CLI_LINE_SIZE];
+static uint32_t   line_length       = 0U;
+static bool       line_too_long     = false;
+static bool       telemetry_enabled = true;
+static sw_timer_t telemetry_timer;
+static char       tx_text[CLI_TEXT_SIZE];
 
 static void print_status(const meas_adc_t *adc, const meas_bq_t *bq, prot_faults_t faults, bms_time_ms_t now_ms)
 {
@@ -63,6 +64,7 @@ static void print_cells(const meas_bq_t *bq)
         (void)snprintf(tx_text, sizeof(tx_text), "C%lu=%u ", (unsigned long)(i + 1U), (unsigned int)bq->cell_mv[i]);
         (void)bsp_uart_write_str(tx_text);
     }
+
     for (i = 0U; i < MEAS_TEMP_COUNT; i++)
     {
         temp_dc = bq->temp_dc[i];
@@ -76,6 +78,7 @@ static void print_cells(const meas_bq_t *bq)
                        (long)(temp_dc / 10), (long)(temp_dc % 10));
         (void)bsp_uart_write_str(tx_text);
     }
+
     (void)bsp_uart_write_str("\r\n");
 }
 
@@ -139,6 +142,7 @@ static sm_command_t run_line(const meas_adc_t *adc, const meas_bq_t *bq, prot_fa
     {
         (void)bsp_uart_write_str(reply);
     }
+
     return command;
 }
 
@@ -187,6 +191,7 @@ sm_command_t cli_step(const meas_adc_t *adc, const meas_bq_t *bq, prot_faults_t 
     if (line_ready)
     {
         (void)bsp_uart_write_str("\r\n");
+
         if (line_too_long)
         {
             (void)bsp_uart_write_str("satir cok uzun\r\n");
@@ -196,14 +201,19 @@ sm_command_t cli_step(const meas_adc_t *adc, const meas_bq_t *bq, prot_faults_t 
             line[line_length] = '\0';
             command = run_line(adc, bq, faults, now_ms);
         }
+
         line_length = 0U;
         line_too_long = false;
     }
 
-    if (telemetry_enabled && ((now_ms - last_telemetry_ms) >= CLI_TELEMETRY_PERIOD_MS))
+    if (telemetry_enabled)
     {
-        last_telemetry_ms = now_ms;
-        print_status(adc, bq, faults, now_ms);
+        if (!telemetry_timer.active || sw_timer_expired(&telemetry_timer, now_ms, CLI_TELEMETRY_PERIOD_MS))
+        {
+            sw_timer_start(&telemetry_timer, now_ms);
+            print_status(adc, bq, faults, now_ms);
+        }
     }
+
     return command;
 }

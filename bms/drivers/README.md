@@ -1,6 +1,6 @@
 # drivers — Çip sürücüleri
 
-Donanıma özel kod: BQ76952, CAN, ADC, GPIO. Uygulama modülleri donanıma yalnızca buradan erişir.
+Donanıma özel kod: BQ76952, ADC, GPIO, UART, PWM, flash, watchdog (CAN henüz yok). Uygulama modülleri donanıma yalnızca buradan erişir.
 
 ## bsp/
 

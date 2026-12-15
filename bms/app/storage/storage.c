@@ -71,6 +71,7 @@ static bms_status_t read_record(uint32_t slot, storage_record_t *record)
             status = BMS_ERR_CRC;
         }
     }
+
     return status;
 }
 
@@ -99,6 +100,7 @@ bms_status_t storage_init(void)
             last_seq = record.seq;
         }
     }
+
     initialized = true;
     return BMS_OK;
 }
@@ -122,6 +124,7 @@ bms_status_t storage_write(const void *data, uint16_t len)
 
     slot = has_record ? ((last_slot + 1U) % STORAGE_SLOT_COUNT) : 0U;
     (void)memset(&record, 0xFF, sizeof(record));
+
     for (i = 0U; i < STORAGE_SLOTS_PER_PAGE; i++)
     {
         if ((slot % STORAGE_SLOTS_PER_PAGE) == 0U)
@@ -133,11 +136,13 @@ bms_status_t storage_write(const void *data, uint16_t len)
             }
             break;
         }
+
         status = bsp_flash_read(slot * STORAGE_RECORD_SIZE, (uint8_t *)&readback, sizeof(readback));
         if ((status == BMS_OK) && (memcmp(&readback, &record, sizeof(record)) == 0))
         {
             break;
         }
+
         slot = (slot + 1U) % STORAGE_SLOT_COUNT;
     }
 
@@ -153,6 +158,7 @@ bms_status_t storage_write(const void *data, uint16_t len)
     {
         return status;
     }
+
     status = bsp_flash_read(slot * STORAGE_RECORD_SIZE, (uint8_t *)&readback, sizeof(readback));
     if ((status != BMS_OK) || (memcmp(&readback, &record, sizeof(record)) != 0))
     {
@@ -187,6 +193,7 @@ bms_status_t storage_read(void *data, uint16_t len)
     {
         return BMS_ERR_PARAM;
     }
+
     (void)memcpy(data, record.data, len);
     return BMS_OK;
 }

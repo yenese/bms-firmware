@@ -4,16 +4,17 @@ CubeMX'in ürettiği `Core/` ve `Drivers/` dışında kalan, projeye ait bütün
 
 | Klasör | İçerik |
 |---|---|
-| `app/measurement/` | Ölçüm: AFE'den oku, CRC ve makullük kontrolü |
+| `app/measurement/` | Ölçüm: ADC ve AFE'den oku, geçerlilik (iletişim, CRC, bayat veri); makullük aralıkları henüz yok |
 | `app/protection/` | Katman 1 koruma: eşikler, I²t, sıcaklık → şarj/deşarj izni |
-| `app/estimation/` | Kestirim: EKF ile SoC ve SoH |
+| `app/estimation/` | Kestirim: EKF ile SoC ve SoH (henüz yok) |
 | `app/state_machine/` | Durum makinesi: mod ve anahtar kararı (durumu yalnızca bu modül değiştirir) |
-| `app/hw_control/` | Share Bus dengeleme (`balancing`); Katman 2 denetimi henüz yok. FET'leri ve ön şarjı `state_machine` sürer |
+| `app/balancing/` | Share Bus aktif dengeleme (`balancing`) |
+| `app/supervisor/` | Sistem gözetmeni (`supervisor`: watchdog, nabız LED'i) ve durum LED'leri (`leds`) |
 | `app/comms/` | CAN: telemetri gönderme, komut alma (henüz yok); UART test komut satırı (`cli`) |
 | `app/storage/` | İç flash (bank 2) üzerinde "en son kayıt" deposu |
-| `drivers/` | Çiplere özel kod: BQ76952, CAN, ADC, GPIO |
+| `drivers/` | Çiplere özel kod: BQ76952, ADC, GPIO, UART, PWM, flash, watchdog (CAN henüz yok) |
 | `common/` | Ortak tipler, birimler, hata kodları, eşikler |
-| `system/` | Açılış, görevlerin oluşturulması, kesmeler; Supervisor görevi (kritik görevler çalışıyorsa watchdog'u besler) |
+| `system/` | Açılış, görevlerin oluşturulması, kesmeler (RTOS köprüsü) |
 
 Kural: `app/` içindeki modüller donanıma doğrudan dokunmaz, her zaman `drivers/` üzerinden konuşur.
-Ayrıntılı kararlar: `Bitirme1/PROJE_DURUMU.md` Bölüm 0.
+Ayrıntılı kararlar: `Bitirme1/PROJE_DURUMU.md` Bölüm 0. Kalan işler: `../docs/SONRA_BAKILACAK_KARARLAR.md`.

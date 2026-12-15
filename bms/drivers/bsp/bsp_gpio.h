@@ -4,7 +4,9 @@
  *
  * Çıkışlar aktif-yüksektir (LOW = kapalı). Geçersiz enum değeri verilirse çağrı
  * hiçbir şey yapmaz, bsp_fet_is_on() false, bsp_pin_read() 0 döner. bsp_pin_read() ham seviyeyi verir (HIGH 1, LOW 0), aktif seviye çevirisi yoktur. Başlık HAL tipi içermez.
- * bsp_gpio_set_fault_callback ile kaydedilen fonksiyon PC6 yükselen kenarında kesmede çağrılır (NULL ile kaldırılır); FET'e burada dokunulmaz, yalnız bildirim yapılır.
+ * bsp_gpio_set_fault_callback ile kaydedilen fonksiyon PC6 yükselen kenarında,
+ * bsp_gpio_set_alert_callback ile kaydedilen fonksiyon PC11 düşen kenarında kesmede çağrılır
+ * (NULL ile kaldırılır); FET'e burada dokunulmaz, yalnız bildirim yapılır.
  */
 
 #ifndef BSP_GPIO_H
@@ -49,5 +51,6 @@ bool bsp_fet_is_on(fet_t fet);
 uint8_t bsp_pin_read(pin_t pin);
 
 void bsp_gpio_set_fault_callback(void (*cb)(void));
+void bsp_gpio_set_alert_callback(void (*cb)(void));
 
 #endif /* BSP_GPIO_H */

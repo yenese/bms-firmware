@@ -9,12 +9,13 @@
  * çağrılır (ProtFast BQ kutusunu da okuyup verir); ölçümler ve arıza maskeleri mailbox'lara yazılır. ProtFast,
  * Afe ve StateMachine her tur sonunda Supervisor'a bit gönderir (BQ arızası Afe'nin bitini
  * engellemez); Supervisor üç bit de geldiyse IWDG'yi besler. Bütün UART ve driver init işleri
- * ile measurement_init ilk FreeRTOS çağrısından önce yapılır. Supervisor besleme yaptıkça
- * heartbeat LED'ini 1 Hz yakıp söndürür; görev takılırsa LED durur.
+ * ile measurement_init ilk FreeRTOS çağrısından önce yapılır. Supervisor her 100 ms turunda kritik
+ * görev bitlerini ve arıza kutularını okuyup supervisor_step'i çağırır; besleme ve LED yönetimi
+ * app/supervisor içindedir.
  * StateMachine arıza maskesi değişince (ProtFast/Afe uyandırır), komut gelince ya da en geç 2 ms'de
  * bir çalışır; mailbox'ları okuyup sm_data_t'yi doldurur ve statemachine_step'i çağırır (kutu boşsa
  * veri geçersiz sayılır). system_send_command komutu 4 elemanlı kuyruğa yazar ve görevi uyandırır,
- * kuyruk doluysa atar; her turda bir komut işlenir. StateMachine görevi balancing_step ve leds_step'i de çağırır.
+ * kuyruk doluysa atar; her turda bir komut işlenir. StateMachine görevi balancing_step'i de çağırır.
  * Comms görevi 100 ms'de bir aynı kutuları okuyup cli_step'i çağırır ve dönen komutu kuyruğa gönderir;
  * COMMS_DEBUG_CLI 0 ise komut satırı çalışmaz. Flash hazırsa açılışta storage_init çağrılır.
  * PC6 (Katman 2 FAULT) yükselen kenarında fault_isr StateMachine'i uyandırır.
@@ -37,11 +38,13 @@
 #include "bms_status.h"
 #include "measurement.h"
 #include "protection.h"
+#include "bq_protection.h"
 #include "statemachine.h"
 #include "balancing.h"
-#include "leds.h"
 #include "cli.h"
 #include "storage.h"
+#include "supervisor.h"
+#include "sw_timer.h"
 #include "bsp_adc.h"
 #include "bsp_flash.h"
 #include "bsp_gpio.h"
@@ -56,13 +59,13 @@
 #define STORAGE_STACK_WORDS      256U
 #define SUPERVISOR_STACK_WORDS   256U
 
-#define PROTFAST_PRIORITY        6U
-#define STATE_PRIORITY           5U
+#define PROTFAST_PRIORITY        7U
+#define STATE_PRIORITY           6U
+#define SUPERVISOR_PRIORITY      5U
 #define AFE_PRIORITY             4U
 #define ESTIMATION_PRIORITY      3U
 #define COMMS_PRIORITY           2U
 #define STORAGE_PRIORITY         1U
-#define SUPERVISOR_PRIORITY      1U
 
 #define PROTFAST_TIMEOUT_MS      5U
 #define STATE_TIMEOUT_MS         2U
@@ -71,8 +74,6 @@
 #define COMMS_PERIOD_MS          100U
 #define STORAGE_PERIOD_MS        100U
 #define SUPERVISOR_PERIOD_MS     100U
-
-#define HEARTBEAT_LED_DIV        5U
 
 #define HB_PROTFAST (1UL << 0)
 #define HB_AFE      (1UL << 1)
@@ -162,21 +163,27 @@ static void protfast_task(void *arg)
     for (;;)
     {
         (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(PROTFAST_TIMEOUT_MS));
+
         measurement_adc_step(&adc);
         if (adc.time_ms == 0U)
         {
             adc.time_ms = HAL_GetTick();
         }
+
         (void)memset(&bq, 0, sizeof(bq));
         (void)xQueuePeek(mailboxes[MB_BQ].handle, &bq, 0U);
+
         protection_adc_step(&adc, &bq, &faults);
+
         (void)xQueueOverwrite(mailboxes[MB_ADC].handle, &adc);
         (void)xQueueOverwrite(mailboxes[MB_PROT_ADC].handle, &faults);
+
         if (faults != last_faults)
         {
             (void)xTaskNotifyGive(tasks[TASK_STATE].handle);
             last_faults = faults;
         }
+
         (void)xTaskNotify(tasks[TASK_SUPERVISOR].handle, HB_PROTFAST, eSetBits);
     }
 }
@@ -198,8 +205,10 @@ static void state_task(void *arg)
 
         (void)memset(&adc, 0, sizeof(adc));
         (void)memset(&bq, 0, sizeof(bq));
+
         adc_faults = 0U;
         bq_faults = 0U;
+
         (void)xQueuePeek(mailboxes[MB_ADC].handle, &adc, 0U);
         (void)xQueuePeek(mailboxes[MB_BQ].handle, &bq, 0U);
         (void)xQueuePeek(mailboxes[MB_PROT_ADC].handle, &adc_faults, 0U);
@@ -216,9 +225,9 @@ static void state_task(void *arg)
         data.bq_valid = bq.valid;
         data.pack_n_mv = adc.pack_n_mv;
         data.command = command;
+
         statemachine_step(&data);
         balancing_step(&bq, data.faults, data.now_ms);
-        leds_step(data.faults, data.now_ms);
 
         (void)xTaskNotify(tasks[TASK_SUPERVISOR].handle, HB_STATE, eSetBits);
     }
@@ -226,29 +235,57 @@ static void state_task(void *arg)
 
 static void afe_task(void *arg)
 {
-    TickType_t last_wake;
     meas_bq_t bq;
+    meas_bq_alarm_t alarm;
+    prot_faults_t bq_faults = 0U;
+    prot_faults_t alarm_faults = 0U;
     prot_faults_t faults = 0U;
     prot_faults_t last_faults = 0U;
+    sw_timer_t meas_timer;
+    TickType_t wait_ticks;
+    bms_time_ms_t now_ms;
+    bms_time_ms_t elapsed_ms;
+    bool timed_out;
 
     (void)arg;
-    last_wake = xTaskGetTickCount();
+    (void)memset(&bq, 0, sizeof(bq));
+    (void)memset(&alarm, 0, sizeof(alarm));
+    sw_timer_start(&meas_timer, HAL_GetTick());
 
     for (;;)
     {
-        vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(AFE_PERIOD_MS));
-        measurement_bq_step(&bq);
-        bq.time_ms = HAL_GetTick();
-        protection_bq_step(&bq, &faults);
-        (void)pack_cells_write_voltages_all(bq.cell_mv, bq.time_ms, bq.valid);
-        (void)xQueueOverwrite(mailboxes[MB_BQ].handle, &bq);
+        now_ms = HAL_GetTick();
+        elapsed_ms = sw_timer_elapsed(&meas_timer, now_ms);
+        wait_ticks = (elapsed_ms >= AFE_PERIOD_MS) ? 0U : pdMS_TO_TICKS(AFE_PERIOD_MS - elapsed_ms);
+        timed_out = (wait_ticks == 0U) || (ulTaskNotifyTake(pdTRUE, wait_ticks) == 0UL);
+
+        now_ms = HAL_GetTick();
+        if (timed_out || sw_timer_expired(&meas_timer, now_ms, AFE_PERIOD_MS))
+        {
+            sw_timer_start(&meas_timer, now_ms);
+
+            measurement_bq_step(&bq);
+            bq.time_ms = HAL_GetTick();
+
+            protection_bq_step(&bq, &bq_faults);
+
+            (void)pack_cells_write_voltages_all(bq.cell_mv, bq.time_ms, bq.valid);
+            (void)xQueueOverwrite(mailboxes[MB_BQ].handle, &bq);
+
+            (void)xTaskNotify(tasks[TASK_SUPERVISOR].handle, HB_AFE, eSetBits);
+        }
+
+        measurement_bq_alarm_step(&alarm);
+        bq_protection_step(&alarm, &alarm_faults);
+
+        faults = bq_faults | alarm_faults;
         (void)xQueueOverwrite(mailboxes[MB_PROT_BQ].handle, &faults);
+
         if (faults != last_faults)
         {
             (void)xTaskNotifyGive(tasks[TASK_STATE].handle);
             last_faults = faults;
         }
-        (void)xTaskNotify(tasks[TASK_SUPERVISOR].handle, HB_AFE, eSetBits);
     }
 }
 
@@ -286,14 +323,17 @@ static void comms_task(void *arg)
 
         (void)memset(&adc, 0, sizeof(adc));
         (void)memset(&bq, 0, sizeof(bq));
+
         adc_faults = 0U;
         bq_faults = 0U;
+
         (void)xQueuePeek(mailboxes[MB_ADC].handle, &adc, 0U);
         (void)xQueuePeek(mailboxes[MB_BQ].handle, &bq, 0U);
         (void)xQueuePeek(mailboxes[MB_PROT_ADC].handle, &adc_faults, 0U);
         (void)xQueuePeek(mailboxes[MB_PROT_BQ].handle, &bq_faults, 0U);
 
         command = cli_step(&adc, &bq, adc_faults | bq_faults, HAL_GetTick());
+
         if (command != CMD_NONE)
         {
             system_send_command(command);
@@ -319,13 +359,15 @@ static void supervisor_task(void *arg)
 {
     TickType_t last_wake;
     uint32_t bits;
-    uint32_t hb_count = 0U;
+    prot_faults_t adc_faults;
+    prot_faults_t bq_faults;
 
     (void)arg;
-    if (bsp_iwdg_start() != BMS_OK)
+    if (supervisor_init() != BMS_OK)
     {
         system_halt();
     }
+
     last_wake = xTaskGetTickCount();
 
     for (;;)
@@ -334,16 +376,14 @@ static void supervisor_task(void *arg)
 
         bits = 0U;
         (void)xTaskNotifyWait(0U, HB_ALL, &bits, 0U);
-        if ((bits & HB_ALL) == HB_ALL)
-        {
-            (void)bsp_iwdg_feed();
-            hb_count++;
-            if (hb_count >= HEARTBEAT_LED_DIV)
-            {
-                hb_count = 0U;
-                bsp_led_toggle(LED_HEARTBEAT);
-            }
-        }
+
+        adc_faults = 0U;
+        bq_faults = 0U;
+
+        (void)xQueuePeek(mailboxes[MB_PROT_ADC].handle, &adc_faults, 0U);
+        (void)xQueuePeek(mailboxes[MB_PROT_BQ].handle, &bq_faults, 0U);
+
+        supervisor_step((bits & HB_ALL) == HB_ALL, adc_faults | bq_faults, (bms_time_ms_t)last_wake);
     }
 }
 
@@ -364,6 +404,7 @@ static void adc_isr(void)
     {
         return;
     }
+
     vTaskNotifyGiveFromISR(tasks[TASK_PROTFAST].handle, &woken);
     portYIELD_FROM_ISR(woken);
 }
@@ -376,7 +417,21 @@ static void fault_isr(void)
     {
         return;
     }
+
     vTaskNotifyGiveFromISR(tasks[TASK_STATE].handle, &woken);
+    portYIELD_FROM_ISR(woken);
+}
+
+static void alert_isr(void)
+{
+    BaseType_t woken = pdFALSE;
+
+    if (tasks[TASK_AFE].handle == NULL)
+    {
+        return;
+    }
+
+    vTaskNotifyGiveFromISR(tasks[TASK_AFE].handle, &woken);
     portYIELD_FROM_ISR(woken);
 }
 
@@ -409,8 +464,10 @@ void system_start(void)
     {
         storage_status = storage_init();
     }
+
     measurement_init();
     protection_init();
+    bq_protection_init();
 
     if (uart_status == BMS_OK)
     {
@@ -454,15 +511,19 @@ void system_start(void)
 
     bsp_adc_set_callback(adc_isr);
     bsp_gpio_set_fault_callback(fault_isr);
+    bsp_gpio_set_alert_callback(alert_isr);
 }
 
 void system_halt(void)
 {
     __disable_irq();
+
     bsp_fet_off(FET_CHG);
     bsp_fet_off(FET_DSG);
     bsp_fet_off(FET_PRECHG);
+
     (void)bsp_iwdg_start();
+
     for (;;)
     {
     }

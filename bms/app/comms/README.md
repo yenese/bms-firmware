@@ -1,6 +1,9 @@
-# comms — CAN
+# comms — Haberleşme
 
-Telemetri gönderir (durum, ölçüm, SoC/SoH, arızalar) ve dışarıdan gelen komutları durum makinesine iletir.
+## CAN (henüz yok)
+
+Telemetri gönderecek (durum, ölçüm, SoC/SoH, arızalar) ve gelen komutları durum makinesine iletecek; ekip arkadaşı
+yazacak. Çerçeveler: şartname Rev 3.4 §4.2. Kodda hazır olmayanlar: `docs/SONRA_BAKILACAK_KARARLAR.md` Bölüm 3.
 
 ## UART CLI (`cli.h/.c`)
 

@@ -17,6 +17,8 @@ Eşikler `common/bms_limits.h`'de (taslak). NULL parametrede hiçbir şey yapıl
 - `protection_adc_step(const meas_adc_t *adc_data, const meas_bq_t *bq_data, prot_faults_t *faults)` (ProtFast,
   1 ms): ADC `valid` ise `check_discharge_current` ile `PROT_I2T` ve `PROT_OC_INST`; BQ de `valid` ise
   `check_shunt` ile `PROT_SHUNT_OPEN`. ADC geçersizse `PROT_ADC_FAULT` sayımı (aşağıda).
+- `bq_protection_step(const meas_bq_alarm_t *alarm_data, prot_faults_t *faults)` (`bq_protection.h/.c`, Afe):
+  BQ76952'nin donanım `Safety A/B/C` ve `PF A..D` bayraklarını `PROT_*` / `PROT_BQ_ALARM` maskesine çevirir.
 
 `faults` her çağrıda o tarafın güncel maskesiyle yazılır. Geçersiz turda eşik kontrolleri atlanır, bitler ve
 başlangıç anları olduğu gibi kalır; uzun bozukluğu sensör arızası bitleri yakalar ve veri düzelince hemen kalkar.

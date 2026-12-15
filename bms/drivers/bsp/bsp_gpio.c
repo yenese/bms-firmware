@@ -37,6 +37,7 @@ static const pin_map_t fet_map[FET_COUNT] =
 };
 
 static void (*volatile fault_cb)(void);
+static void (*volatile alert_cb)(void);
 
 static void write_pin(const pin_map_t *map, bool on)
 {
@@ -115,6 +116,11 @@ void bsp_gpio_set_fault_callback(void (*cb)(void))
     fault_cb = cb;
 }
 
+void bsp_gpio_set_alert_callback(void (*cb)(void))
+{
+    alert_cb = cb;
+}
+
 void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
 {
     void (*cb)(void);
@@ -122,6 +128,14 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
     if (GPIO_Pin == L2_FAULT_PIN)
     {
         cb = fault_cb;
+        if (cb != NULL)
+        {
+            cb();
+        }
+    }
+    else if (GPIO_Pin == BQ_ALERT_PIN)
+    {
+        cb = alert_cb;
         if (cb != NULL)
         {
             cb();

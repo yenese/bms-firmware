@@ -96,6 +96,7 @@ void Error_Handler(void);
 #define MCU_LATCH_RST_GPIO_Port GPIOC
 #define BQ_ALERT_Pin GPIO_PIN_11
 #define BQ_ALERT_GPIO_Port GPIOC
+#define BQ_ALERT_EXTI_IRQn EXTI15_10_IRQn
 #define BQ_RST_SHUT_Pin GPIO_PIN_12
 #define BQ_RST_SHUT_GPIO_Port GPIOC
 #define AFE_SDA_Pin GPIO_PIN_7

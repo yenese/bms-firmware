@@ -58,9 +58,17 @@
 #define LIM_BAL_START_DELTA_MV         20         /* dengelemeyi aç: V_max - V_min */
 #define LIM_BAL_STOP_DELTA_MV          10         /* dengelemeyi kapat */
 #define LIM_BAL_MIN_CELL_MV            3300       /* en yüksek hücre bunun altındaysa dengeleme yok */
+#define LIM_BAL_MIN_TEMP_DC            0          /* NTC bu sıcaklıkta ya da altındaysa dengeleme yok, 0,1 °C */
 #define LIM_BAL_MAX_TEMP_DC            500        /* NTC bu sıcaklıkta ya da üstündeyse dengeleme yok, 0,1 °C */
 #define LIM_BAL_PERIOD_MS              10000U     /* bu kadar çalış, sonra duraklayıp ölç */
 #define LIM_BAL_PAUSE_MS               100U       /* ölçüm duraklaması */
 #define LIM_BAL_SETTLE_MS              30U        /* duraklama başından sonra temiz sayılan ölçüm için en az bekleme (doğrulanmadı) */
+
+#define LIM_MEAS_CELL_MIN_MV           500        /* altında hücre verisi geçersiz (kopuk tel) */
+#define LIM_MEAS_CELL_MAX_MV           4500       /* üstünde hücre verisi geçersiz */
+#define LIM_MEAS_STACK_DIFF_MAX_MV     1000       /* |toplam hücre - stack| bu değeri aşarsa geçersiz */
+#define LIM_MEAS_TEMP_MIN_DC           (-400)     /* -40,0 °C altı sensör arızası (açık devre NTC) */
+#define LIM_MEAS_TEMP_MAX_DC           1000       /* +100,0 °C üstü sensör arızası (kısa devre NTC) */
+#define LIM_MEAS_PACK_N_MAX_MV         45000U     /* üstünde PACK_N verisi geçersiz */
 
 #endif /* BMS_LIMITS_H */

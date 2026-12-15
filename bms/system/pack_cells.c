@@ -90,6 +90,7 @@ bms_status_t pack_cells_read_all(bms_cell_t out[BMS_CELLS_IN_SERIES])
 
     (void)memcpy(out, cells, sizeof(cells));
     (void)xSemaphoreGive(cells_mutex);
+
     return BMS_OK;
 }
 
@@ -119,6 +120,7 @@ bms_status_t pack_cells_write_voltages_all(const bms_cell_mv_t mv[BMS_CELLS_IN_S
         cells[i].voltage_valid = valid;
     }
     (void)xSemaphoreGive(cells_mutex);
+
     return BMS_OK;
 }
 
@@ -147,6 +149,7 @@ bms_status_t pack_cells_write_est_all(const bms_soc_t soc[BMS_CELLS_IN_SERIES],
         cells[i].soh = soh[i];
     }
     (void)xSemaphoreGive(cells_mutex);
+
     return BMS_OK;
 }
 

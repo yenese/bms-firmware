@@ -7,7 +7,8 @@ işini `system/` yapar. Karar vermez (koruma), SoC hesaplamaz (kestirim), CAN'e 
 
 - `measurement_init()`: fail sayaçlarını ve `bq_ready`'yi sıfırlar; donanıma dokunmaz.
 - `measurement_adc_step(meas_adc_t *adc_data)`: her 1 ms, ProtFast.
-- `measurement_bq_step(meas_bq_t *bq_data)`: her ~63 ms, Afe. Parametre NULL ise ikisi de hiçbir şey yapmaz.
+- `measurement_bq_step(meas_bq_t *bq_data)`: her ~63 ms, Afe.
+- `measurement_bq_alarm_step(meas_bq_alarm_t *alarm_data)`: Afe'de 63 ms'de bir ve `PC11 BQ_ALERT` kesmesi gelince anında çağrılır; `ALARM_STATUS` (ve alarm varsa `Safety A/B/C` + `PF A..D`) okur. Aktif arıza yoksa temizler, sürerken kesme fırtınası olmasın diye temizlemez. Parametre NULL ise hiçbiri işlem yapmaz.
 
 ## Çıktılar
 
@@ -37,9 +38,12 @@ Son iyi değer yerine konmaz. Geçersiz turda ölçüm alanları 0, `valid = fal
 okunabildiyse yazılır. Kaç süredir geçersiz olduğunu protection `time_ms` ile kendisi sayar (Yunus, 2026-12-08;
 eski `fail_count` kaldırıldı).
 
-- Hızlı: ADC okuma hatası (yok/bayat), VDDA 0, akımın `int32_t`'ye ya da PACK_N geriliminin `uint16_t`'ye sığmaması.
-- BQ: herhangi bir BQ okumasının `BMS_OK` dönmemesi (ilk hatada tur bırakılır). BQ init başarısızsa her turda
-  yeniden denenir; iletişim hatasında yeniden init yapılmaz.
+- Hızlı: ADC okuma hatası (yok/bayat), VDDA 0, akımın `int32_t`'ye ya da `PACK_N`'in `LIM_MEAS_PACK_N_MAX_MV`'a sığmaması.
+- BQ: herhangi bir BQ okumasının `BMS_OK` dönmemesi (ilk hatada tur bırakılır) ya da makullük sınırlarının
+  aşılması (hücre `500–4500 mV`, `|∑hücre − stack| <= 1000 mV`, sıcaklık `-40,0…+100,0 °C`).
+- Yeniden init: BQ hazır değilken açılışta hemen, sonrasında ~500 ms'de bir (`8` tur) `bq76952_init()` denenir;
+  hazırken ardışık `16` iletişim hatasında (~`1 s`) `bq_ready = false` yapılarak yeniden init açılır (makullük
+  hatası yeniden init tetiklemez).
 
 ## BQ'dan her turda okunanlar
 
@@ -47,7 +51,7 @@ eski `fail_count` kaldırıldı).
 
 ## Yapılmayanlar
 
-Filtre/ortalama, makullük aralıkları, ADC ↔ BQ çapraz kontrolü, "kaç turdan sonra arıza" kararı, TS2/TS3, ADC
+Filtre/ortalama, ADC ↔ BQ akım dışı çapraz kontrol, "kaç turdan sonra arıza" kararı, TS2/TS3, ADC
 sıfır noktası kalibrasyonu (`ADC_CURRENT_OFFSET_MV` şimdilik 0; kartta ölçülecek).
 
 ## İlgili gereksinimler

@@ -29,6 +29,7 @@ typedef uint32_t prot_faults_t;
 #define PROT_CHG_OC       (UINT32_C(1) << 14)
 #define PROT_CHG_TIMEOUT  (UINT32_C(1) << 15)
 #define PROT_BQ_FAULT     (UINT32_C(1) << 16)
+#define PROT_BQ_ALARM     (UINT32_C(1) << 17)
 
 void protection_init(void);
 

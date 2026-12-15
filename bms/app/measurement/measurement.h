@@ -42,9 +42,23 @@ typedef struct
     bool            valid;                      /* true: bu turun verisi düzgün */
 } meas_bq_t;
 
+typedef struct
+{
+    uint16_t alarm_status;                      /* BQ76952 ALARM_STATUS */
+    uint8_t  safety_a;                          /* Safety Status A */
+    uint8_t  safety_b;                          /* Safety Status B */
+    uint8_t  safety_c;                          /* Safety Status C */
+    uint8_t  pf_a;                              /* PF Status A */
+    uint8_t  pf_b;                              /* PF Status B */
+    uint8_t  pf_c;                              /* PF Status C */
+    uint8_t  pf_d;                              /* PF Status D */
+    bool     valid;                             /* true: alarm durumu bu turda okunabildi */
+} meas_bq_alarm_t;
+
 void measurement_init(void);
 
 void measurement_adc_step(meas_adc_t *adc_data);
 void measurement_bq_step(meas_bq_t *bq_data);
+void measurement_bq_alarm_step(meas_bq_alarm_t *alarm_data);
 
 #endif /* MEASUREMENT_H */

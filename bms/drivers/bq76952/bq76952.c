@@ -8,6 +8,7 @@
 
 #include "board.h"
 #include "bq76952.h"
+#include "bq76952_prot.h"
 #include "bq76952_regs.h"
 
 #define BQ76952_TIMEOUT_MS      (10U)
@@ -514,6 +515,7 @@ static bms_status_t write_board_config(const bq76952_dev_t *self)
     {
         return st;
     }
+
     st = dm_write8(self, BQ76952_DM_FET_OPTIONS, BQ76952_FET_OPTIONS_VALUE);
     if (st != BMS_OK)
     {
@@ -534,6 +536,7 @@ static bms_status_t write_board_config(const bq76952_dev_t *self)
     {
         return st;
     }
+
     st = dm_write8(self, BQ76952_DM_TS1_CONFIG, BQ76952_TS_CONFIG_VALUE);
     if (st != BMS_OK)
     {
@@ -549,6 +552,7 @@ static bms_status_t write_board_config(const bq76952_dev_t *self)
     {
         return st;
     }
+
     st = dm_write_f32(self, BQ76952_DM_CC_GAIN, cc_gain);
     if (st != BMS_OK)
     {
@@ -560,7 +564,13 @@ static bms_status_t write_board_config(const bq76952_dev_t *self)
         return st;
     }
 
-    return dm_write16(self, BQ76952_DM_DEFAULT_ALARM_MASK, BQ76952_DEFAULT_ALARM_MASK_VALUE);
+    st = dm_write16(self, BQ76952_DM_DEFAULT_ALARM_MASK, BQ76952_DEFAULT_ALARM_MASK_VALUE);
+    if (st != BMS_OK)
+    {
+        return st;
+    }
+
+    return bq76952_prot_write(self);
 }
 
 bms_status_t bq76952_init(bq76952_dev_t *self)
@@ -590,6 +600,7 @@ bms_status_t bq76952_init(bq76952_dev_t *self)
     {
         return st;
     }
+
     if (in_cfgupdate)
     {
         st = exit_cfgupdate(self);
@@ -609,6 +620,7 @@ bms_status_t bq76952_init(bq76952_dev_t *self)
     {
         return st;
     }
+
     st = wait_cfgupdate(self, true);
     if (st != BMS_OK)
     {
@@ -627,8 +639,10 @@ bms_status_t bq76952_init(bq76952_dev_t *self)
     {
         return st;
     }
+
     value = (uint8_t)((value & (uint8_t)(~BQ76952_DA_USER_AMPS_MASK)) | BQ76952_DA_USER_AMPS_10MA
                       | BQ76952_DA_USER_VOLTS_CV);
+
     st = bq76952_subcmd_write(self, BQ76952_DM_DA_CONFIG, &value, 1U);
     if (st != BMS_OK)
     {
