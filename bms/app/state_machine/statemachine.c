@@ -9,10 +9,14 @@
  * 2) Komut: ON, bayrağı yalnız açmak o an güvenliyse (safe_to_open: PC6 = 0, ADC+BQ geçerli) ve o yön engelli değilse siler;
  *    değilse komut reddedilir. OFF kapatır ve bayrağı kurar.
  * 3) Aç: PC6 = 0, ADC+BQ geçerli, yön engelli değil ve bayrağı yoksa.
- * Açılışta bayraklar false olduğu için ilk geçerli veride iki yön açılır.
+ * statemachine_init(true) (watchdog reseti) verilirse iki yön ON komutu bekler, false ise ilk geçerli veride açılır.
  * 3. adımda DSG doğrudan açılmaz, ön şarj başlar (PRECHG). update_dsg_step: PACK_N 2 V altına inince (ADC geçerli)
  * DSG açılır, 5 ms birlikte açık kalır, sonra PRECHG kapanır; 100 ms'de bitmezse PRECHG kapanır ve DSG komut bekler.
- * DSG'nin kapandığı her yerde ön şarj iptal edilir (dsg_step = DSG_OFF). */
+ * DSG'nin kapandığı her yerde ön şarj iptal edilir (dsg_step = DSG_OFF).
+ * CMD_LATCH_RESET Katman 2 mandalını siler (update_latch_reset): PC10 10 ms HIGH, LOW, 5 ms bekle. PC10 HIGH iken 102 A
+ * donanım koruması çalışmaz; bu yüzden sıra bitene kadar hiçbir FET açılmaz. Koşullar latch_reset_ok'ta; sayaç yalnız
+ * reset'te sıfırlanır, 3 denemeden sonra komut reddedilir. Silinen mandal FET açmaz, iki yön ON komutu bekler.
+ * Ön şarj zaman aşımı prechg_timeout'ta tutulur (CAN 0x101), kabul edilen DSG açma komutu siler. */
 
 #include <stddef.h>
 #include "statemachine.h"
@@ -53,6 +57,7 @@ static bool chg_wait_cmd = false;
 static bool dsg_wait_cmd = false;
 static volatile bool chg_fault_wait = false;
 static volatile bool dsg_fault_wait = false;
+static volatile bool prechg_timeout = false;
 
 typedef enum
 {
@@ -64,6 +69,19 @@ typedef enum
 
 static dsg_step_t dsg_step = DSG_OFF;
 static sw_timer_t step_timer;
+
+typedef enum
+{
+    LATCH_IDLE,
+    LATCH_PULSE,
+    LATCH_SETTLE
+} latch_step_t;
+
+static latch_step_t latch_step = LATCH_IDLE;
+static volatile uint8_t latch_reset_count = 0U;
+static sw_timer_t latch_timer;
+static sw_timer_t latch_wait_timer;     /* tetiklenmeden ya da son denemeden beri */
+static bool l2_was_tripped = false;
 
 static bool chg_is_blocked(prot_faults_t faults)
 {
@@ -102,6 +120,7 @@ static void handle_command(sm_command_t command, prot_faults_t faults, bool safe
         {
             dsg_wait_cmd = false;
             dsg_fault_wait = false;
+            prechg_timeout = false;
         }
         break;
 
@@ -115,6 +134,7 @@ static void handle_command(sm_command_t command, prot_faults_t faults, bool safe
         {
             dsg_wait_cmd = false;
             dsg_fault_wait = false;
+            prechg_timeout = false;
         }
         break;
 
@@ -172,6 +192,7 @@ static void update_dsg_step(const sm_data_t *data)
             sw_timer_stop(&step_timer);
             dsg_wait_cmd = true;
             dsg_fault_wait = true;
+            prechg_timeout = true;
         }
         break;
 
@@ -196,6 +217,65 @@ static void update_dsg_step(const sm_data_t *data)
     }
 }
 
+static bool latch_reset_ok(const sm_data_t *data, bool l2_tripped)
+{
+    return l2_tripped &&
+           (latch_reset_count < LIM_LATCH_RST_MAX_COUNT) &&
+           sw_timer_expired(&latch_wait_timer, data->now_ms, LIM_LATCH_RST_WAIT_MS) &&
+           data->adc_valid && data->bq_valid && (data->faults == 0U) &&
+           (data->adc_current_ma < LIM_LATCH_RST_CURRENT_MA) &&
+           (data->adc_current_ma > -LIM_LATCH_RST_CURRENT_MA) &&
+           !bsp_fet_is_on(FET_CHG) && !bsp_fet_is_on(FET_DSG) && !bsp_fet_is_on(FET_PRECHG);
+}
+
+static void update_latch_reset(const sm_data_t *data, bool l2_tripped)
+{
+    switch (latch_step)
+    {
+    case LATCH_IDLE:
+        if ((data->command == CMD_LATCH_RESET) && latch_reset_ok(data, l2_tripped))
+        {
+            latch_reset_count++;
+            bsp_latch_reset_on();
+            latch_step = LATCH_PULSE;
+            sw_timer_start(&latch_timer, data->now_ms);
+        }
+        break;
+
+    case LATCH_PULSE:
+        if (sw_timer_expired(&latch_timer, data->now_ms, LIM_LATCH_RST_PULSE_MS))
+        {
+            bsp_latch_reset_off();
+            latch_step = LATCH_SETTLE;
+            sw_timer_start(&latch_timer, data->now_ms);
+        }
+        break;
+
+    case LATCH_SETTLE:
+        if (sw_timer_expired(&latch_timer, data->now_ms, LIM_LATCH_RST_SETTLE_MS))
+        {
+            latch_step = LATCH_IDLE;
+            sw_timer_stop(&latch_timer);
+            sw_timer_start(&latch_wait_timer, data->now_ms);
+        }
+        break;
+
+    default:
+        bsp_latch_reset_off();
+        latch_step = LATCH_IDLE;
+        sw_timer_stop(&latch_timer);
+        break;
+    }
+}
+
+void statemachine_init(bool wait_command)
+{
+    chg_wait_cmd = wait_command;
+    dsg_wait_cmd = wait_command;
+    chg_fault_wait = wait_command;
+    dsg_fault_wait = wait_command;
+}
+
 void statemachine_step(const sm_data_t *data)
 {
     bool l2_tripped;
@@ -207,7 +287,12 @@ void statemachine_step(const sm_data_t *data)
     }
 
     l2_tripped = (bsp_pin_read(PIN_L2_FAULT) == 1U);
-    safe_to_open = !l2_tripped && data->adc_valid && data->bq_valid;
+
+    if (l2_tripped && !l2_was_tripped)
+    {
+        sw_timer_start(&latch_wait_timer, data->now_ms);
+    }
+    l2_was_tripped = l2_tripped;
 
     if (l2_tripped)
     {
@@ -245,6 +330,9 @@ void statemachine_step(const sm_data_t *data)
         }
     }
 
+    update_latch_reset(data, l2_tripped);
+    safe_to_open = !l2_tripped && (latch_step == LATCH_IDLE) && data->adc_valid && data->bq_valid;
+
     handle_command(data->command, data->faults, safe_to_open);
 
     if (safe_to_open && !chg_is_blocked(data->faults) && !chg_wait_cmd)
@@ -265,4 +353,19 @@ void statemachine_step(const sm_data_t *data)
 bool statemachine_fault_waiting(void)
 {
     return chg_fault_wait || dsg_fault_wait;
+}
+
+bool statemachine_prechg_timed_out(void)
+{
+    return prechg_timeout;
+}
+
+bool statemachine_latch_reset_busy(void)
+{
+    return latch_step != LATCH_IDLE;
+}
+
+uint8_t statemachine_latch_reset_count(void)
+{
+    return latch_reset_count;
 }

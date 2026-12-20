@@ -10,7 +10,7 @@
 
 #include "bms_status.h"
 
-#define STORAGE_DATA_MAX 52U
+#define STORAGE_DATA_MAX 500U
 
 bms_status_t storage_init(void);
 bms_status_t storage_write(const void *data, uint16_t len);

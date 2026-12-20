@@ -5,7 +5,8 @@
  * ADC yolunda ara hesaplar 64 bit yapılır ve tek bölme en sonda yapılır (ara yuvarlama yok); sonuç tipine ya da makullük
  * aralığına sığmazsa tur geçersiz sayılır. Geçersiz turda ölçüm alanları 0'dır (son iyi değer tutulmaz); ADC okunabildiyse
  * seq ve time_ms yine yazılır. BQ yolunda ilk başarısız okumada tur bırakılır; makullük/çapraz kontrolden geçemeyen veri
- * geçersiz sayılır. Ardışık iletişim hatasında BQ yeniden init edilir, hazır değilken belirli aralıkla yeniden denenir.
+ * geçersiz sayılır. TS2 ve TS3 sırayla okunur (tur başına biri), I²C turu uzamasın diye. Ardışık iletişim hatasında
+ * BQ yeniden init edilir, hazır değilken belirli aralıkla yeniden denenir; başarısız her denemeden sonra BQ PC12 darbesiyle yeniden başlatılır ve I²C birimi sıfırlanır.
  */
 
 #include <stdbool.h>
@@ -33,6 +34,9 @@ static bq76952_dev_t dev;
 static bool          bq_ready         = false;
 static uint32_t      comm_fail_count  = 0U;
 static uint32_t      init_wait_cycles = 0U;
+
+static bms_deci_degc_t ntc_dc[MEAS_NTC_COUNT] = { MEAS_NTC_NONE, MEAS_NTC_NONE };
+static uint32_t        next_ntc = MEAS_NTC_TS2;
 
 static bool convert_adc(const adc_raw_t *raw, bms_ma_t *current_ma, bms_pack_mv_t *pack_n_mv)
 {
@@ -70,6 +74,36 @@ static bool convert_adc(const adc_raw_t *raw, bms_ma_t *current_ma, bms_pack_mv_
     return true;
 }
 
+static void reset_ntc(void)
+{
+    ntc_dc[MEAS_NTC_TS2] = MEAS_NTC_NONE;
+    ntc_dc[MEAS_NTC_TS3] = MEAS_NTC_NONE;
+    next_ntc = MEAS_NTC_TS2;
+}
+
+static bms_status_t read_next_ntc(meas_bq_t *bq_data)
+{
+    bq76952_temp_t sensor = (next_ntc == MEAS_NTC_TS2) ? BQ76952_TEMP_TS2 : BQ76952_TEMP_TS3;
+    bms_deci_degc_t temp_dc;
+    bms_status_t st;
+
+    st = bq76952_read_temp(&dev, sensor, &temp_dc);
+    if (st != BMS_OK)
+    {
+        return st;
+    }
+
+    if ((temp_dc < LIM_MEAS_TEMP_MIN_DC) || (temp_dc > LIM_MEAS_TEMP_MAX_DC))
+    {
+        temp_dc = MEAS_NTC_NONE;
+    }
+    ntc_dc[next_ntc] = temp_dc;
+    next_ntc = (next_ntc == MEAS_NTC_TS2) ? MEAS_NTC_TS3 : MEAS_NTC_TS2;
+
+    (void)memcpy(bq_data->ntc_dc, ntc_dc, sizeof(ntc_dc));
+    return BMS_OK;
+}
+
 static bms_status_t read_bq(meas_bq_t *bq_data)
 {
     bms_status_t st;
@@ -104,7 +138,13 @@ static bms_status_t read_bq(meas_bq_t *bq_data)
         return st;
     }
 
-    return bq76952_read_temp(&dev, BQ76952_TEMP_TS1, &bq_data->temp_dc[MEAS_TEMP_TS1]);
+    st = bq76952_read_temp(&dev, BQ76952_TEMP_TS1, &bq_data->temp_dc[MEAS_TEMP_TS1]);
+    if (st != BMS_OK)
+    {
+        return st;
+    }
+
+    return read_next_ntc(bq_data);
 }
 
 static bool ensure_bq_ready(void)
@@ -122,12 +162,14 @@ static bool ensure_bq_ready(void)
 
     if (bq76952_init(&dev) == BMS_OK)
     {
+        reset_ntc();
         bq_ready = true;
         comm_fail_count = 0U;
         init_wait_cycles = 0U;
         return true;
     }
 
+    bq76952_recover(&dev);
     init_wait_cycles = BQ_INIT_RETRY_CYCLES - 1U;
     return false;
 }

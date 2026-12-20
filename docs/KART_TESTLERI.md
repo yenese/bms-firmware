@@ -16,9 +16,9 @@ sınırlı kaynakla yapılır; kart açılınca ilk geçerli ölçümde FET'ler 
 | T2 | 8 hücre ±5 mV; 10 A kalibrasyon sonrası akım ≤ ±%0,5; 3 NTC ±1,5 °C | Hücre, akım, TS1 okunuyor | TS2/TS3 okuma, PC11 kesmesi, PC12 darbesi, SoC | 3–20, 54 | |
 | T3 | 26,4 V'ta PACK_N hatası ≤ ±0,2 V; 10 A yükte J4 çekilince ≤ 120 ms'de DSG/CHG kapanır | Ölçüm ve `SHUNT_OPEN` var | ADC ortalaması (karar açık) | 23–25, 43 | |
 | T4 | 1000 µF yükte latch tetiklemeden açılış (< 50 ms); kısa devrede 100 ms içinde PC9 = 0; −2 °C'de CHG açılmaz | Ön şarj ve sıcaklık koruması var | — | 45, 46 | |
-| T5 | PC6 tetiklenince < 1 ms'de PC7/8/9 = 0 ve LED_FAULT 5 Hz; PC10 10 ms ±1 ms darbe | Kapatma ve LED var | PC10 reset (AS-10), CAN 0x101 | 48 | |
+| T5 | PC6 tetiklenince < 1 ms'de PC7/8/9 = 0 ve LED_FAULT 5 Hz; PC10 10 ms ±1 ms darbe | Kapatma, LED, CAN 0x101 ve PC10 darbesi var | — | 48, 69, 71 | |
 | T6 | PA8 200 kHz ±%0,5, %40 ±1; arıza / debug durdurma / ΔV ≤ 10 mV'de 0 V | Dengeleme var | 170 MHz'de timer değerleri | 26, 27, 49, 50 | |
-| T7 | 500 kbps CAN 1 saat 0 hata; 0x200 komutları, yanlış anahtar reddi; `.dbc` | Yok (ekip arkadaşı) | Tamamı | — | |
+| T7 | 500 kbps CAN 1 saat 0 hata; 0x200 komutları, yanlış anahtar reddi; `.dbc` | Sürücü ve mesajlar (`can_msg`) var | — | 57–62, 68–70 | |
 | T8 | UART özet ve test komutları; test kanıt raporu | CLI var | `prechg`, `latch_rst`, `can_tx`, SoC; rapor | 51 | |
 
 ## BQ76952 (`drivers/bq76952/`)
@@ -122,7 +122,40 @@ sınırlı kaynakla yapılır; kart açılınca ilk geçerli ölçümde FET'ler 
 | # | Ne test edilecek | Neden bilinmiyor | Nasıl bakılır | Sonuca göre ne yapılacak | Sonuç |
 |---|---|---|---|---|---|
 | 51 | **UART komutları** | Kart olmadan denenmedi | `help`, `status`, `cells`, `chg`, `dsg`, `bal`, `tel`; 1 Hz özet; `COMMS_DEBUG_CLI 0` ile derleyip komut çalışmadığını gör | — | |
-| 52 | **Flash kaydı reset ve güç kesmede korunuyor mu?** | Henüz kaydeden kod yok | Test sürümünde yaz, reset at / gücü kes, oku; açılışta yuva tarama süresini ölç | Süre uzunsa tarama değişir (bkz. 17, 21, 22) | |
+| 52 | **Flash kaydı reset ve güç kesmede korunuyor mu?** | Kestirim kaydı 2026-12-19'da yazıldı, yalnız PC'de denendi | SoC'yi 1 puandan fazla değiştir, reset at / gücü kes; açılışta SoC aynı mı (%95'e dönmemeli), yazma Afe'yi geciktiriyor mu; açılışta yuva tarama süresini ölç | Süre uzunsa tarama değişir (bkz. 17, 21, 22) | |
 | 53 | **LED davranışları** | LED'ler karta henüz eklenmedi | DSG/CHG/BAL sabit; LED_FAULT: PC6 5 Hz, arıza sürerken sabit, arıza geçip komut beklerken 1 Hz; elle `dsg 0` yakmıyor | — | |
 | 54 | **I²C hızı ve kararlılığı** | Timing `0x40E2192F` 170 MHz'e göre elle hesaplandı (hedef ~395 kHz, hesapla; kartta ölçülmedi); şartname ilk deneme 100 kHz, sonra 400 kHz | SCL frekansını ölç; uzun süre CRC/iletişim hatası sayısına bak | Gerekirse Timing değişir | |
 | 55 | **Boş pinler, PB8, pull'lar** | CubeMX ayarı | Kullanılmayan pinler analog, PB8 giriş, PA15/PB7 boşta 3,30 V ±0,05 | CubeMX düzeltilir | |
+
+## CAN (`drivers/bsp/bsp_can`)
+
+| # | Ne test edilecek | Neden bilinmiyor | Nasıl bakılır | Sonuca göre ne yapılacak | Sonuç |
+|---|---|---|---|---|---|
+| 57 | **Gönderme ve bit hızı** | FDCAN, transceiver ve 500 kbit/s kart olmadan denenmedi | USB-CAN adaptörü (500 kbit/s, 120 Ω sonlandırma) bağla; test kodunda `bsp_can_send` ile bilinen bir çerçeve gönder; osiloskopta bit süresi 2 µs mi | Gelmiyorsa pin/AF, transceiver STB/EN pini, sonlandırma, bit zamanlaması kontrol edilir | |
+| 58 | **Alma ve kesme** | `FDCAN1_IT0` kesmesi ve RX FIFO0 bildirimi kart olmadan denenmedi | Adaptörden 11 bit çerçeveler gönder; `bsp_can_read` aynı `id`/`dlc`/veriyi döndürüyor mu; 29 bit ve remote çerçeve gelmiyor mu | Gelmiyorsa NVIC, ILE/ILS ve global filtre kontrol edilir | |
+| 59 | **Yoğun alma: kayıp sayaçları** | Kesme gecikmesi ve kuyruk yetmesi ölçülmedi | Adaptörden %100 hat yüküyle çerçeve gönder, Comms okumazken ve okurken `rx_dropped` / `rx_lost` artışına bak | `rx_lost` artıyorsa kesme önceliği / süresi; `rx_dropped` artıyorsa kuyruk boyu ya da Comms okuma sıklığı (SONRA_BAKILACAK #40) | |
+| 60 | **DLC 9-15 çerçevesi** | Klasik CAN'de geçerli, HAL 64 bayt kopyalar; kart olmadan denenmedi | Adaptör izin veriyorsa DLC 15'li klasik çerçeve gönder; kart çökmüyor ve `dlc` 8 okunuyor mu | Çöküyorsa alma tamponu ve DLC çevirimi incelenir | |
+| 61 | **Bus-off ve çıkış** | Bus-off kesmesi ve Stop/Start ile çıkış kart olmadan denenmedi | Gönderirken CANH-CANL'yi kısa devre et: `bus_off` true, `bus_off_count` +1, `bsp_can_send` `BMS_ERR_COMM`; kısayı kaldır, `bsp_can_recover` çağır: hatta dönüyor mu, eski çerçeve gidiyor mu | Dönmüyorsa çıkış yolu düzeltilir; bayat çerçeve gidiyorsa CCE varsayımı yanlış | |
+| 62 | **Tek düğümde (ACK yok) davranış** | Otomatik yeniden gönderme açık; ACK yokken TEC error passive'de kalmalı | Adaptör bağlı değilken gönder: `error_passive` true, `bus_off` false mu; kuyruk dolunca `BMS_ERR_BUSY` mi | Farklıysa Comms'ta gönderme kararı gözden geçirilir | |
+
+## Kestirim (`app/estimation`)
+
+| # | Ne test edilecek | Neden bilinmiyor | Nasıl bakılır | Sonuca göre ne yapılacak | Sonuç |
+|---|---|---|---|---|---|
+| 63 | **`estimation_step` süresi ve yığını** | Kartta yazılım `double` ile ölçülmedi | DWT CYCCNT ile en kötü adım; saatler sonra `uxTaskGetStackHighWaterMark` | 10 ms'yi aşarsa -O2; yığın ölçüme göre ayarlanır | |
+| 64 | **Akım işareti ve ofset** | BQ işareti ve adaptör çevirisi birlikte denenmedi | 2-5 A deşarjda `soc` azalıyor, şarjda artıyor mu; FET'ler kapalı 500 ms sonra `EST_F_OFFSET_CAL` geliyor, 60 s sonra kalkıyor mu | İşaret ters ise measurement'ta düzeltilir | |
+| 65 | **Kartın kendi tüketimi (`EST_STANDBY_MA`)** | Rehberde 35-60 mA, ölçülmedi; BQ bunu görmez | FET'ler kapalı, pil artısına seri ampermetre; dengeleme açık ve kapalı ayrı ayrı | `estimation.h`'deki 50 değiştirilir | |
+| 66 | **Coulomb sayımı** | CC Gain ve örnekleme etkisi | 2,5 A x 1 saat: `soc` değişimi x 2,5 Ah, geçen Ah'ye eşit mi | %1'den büyük farkta CC Gain kalibrasyonu | |
+| 67 | **Dinlenme ve gerçek hücre OCV/R0** | Tablolar Simscape'ten | Tam şarj sonrası akımsız bekle: `EST_F_RESTED` geliyor mu; ayrıca C/20 OCV ve HPPC | Tablolar MATLAB'de yeniden üretilir | |
+
+## CAN mesajları (`app/comms/can_msg`)
+
+| # | Ne test edilecek | Neden bilinmiyor | Nasıl bakılır | Sonuca göre ne yapılacak | Sonuç |
+|---|---|---|---|---|---|
+| 68 | **Beş mesajın periyodu ve değerleri** | Yalnız PC'de denendi | USB-CAN ile 1 saat kaydet, `docs/BMS_8S1P_Avionics.dbc` ile aç: periyotlar 100/100/200/200/500 ms, hata çerçevesi 0; değerler multimetre ve `status` ile aynı mı, deşarjda akım + mı | Ölçek ya da işaret `can_msg.c`'de düzeltilir | |
+| 69 | **Acil `0x101` gecikmesi** | Afe'nin I²C okuması Comms'u bekletebilir | PC6'yı tetikle, osiloskopta PC6 ile CAN TX arası; en az 50 deneme, en kötüsü < 5 ms mi | Aşıyorsa Comms önceliği (SONRA_BAKILACAK #41) | |
+| 70 | **`0x200` komutları** | FET'lerle birlikte denenmedi | Önce yüksüz: ENABLE_DSG/CHG/BOTH, SAFE_OFF, BAL; yanlış anahtar yok sayılıyor mu; göndermeyi kes, 3 s sonra b10 geliyor mu | — | |
+| 71 | **Katman 2 mandalını silme (`0x200` komut 5)** | PC10 → Q1 → `~CLR` yolu yalnız şartnameden biliniyor | Yük bağlı değilken TP10/PC6 ile mandalı tetikle; osiloskopta PC10 10 ms ±1 ms mi, sonra LOW mu, PC6 LOW'a dönüyor mu; darbe sürerken PC7/8/9 = 0 mı; 3 s dolmadan ve 3 denemeden sonra komut reddediliyor mu | PC10 LOW'a dönmüyorsa kart kullanılmaz: 102 A koruması kapalı kalır | |
+| 72 | **NTC2 ve NTC3** | Yerleri ve takılı olup olmadıkları bilinmiyor (SONRA_BAKILACAK #18) | Her NTC'yi ayrı ısıt, `0x104` bayt 1 ve 2 değişiyor mu; sökülünce 0 (-40 °C) ve ölçüm geçerli kalıyor mu | Karışıksa `measurement.c`'de sıra değişir | |
+| 73 | **Takılan BQ'nun PC12 ile yeniden başlatılması** | Hat kilidinde 1 s sonra FET kapanması ve PC12 darbesi kartta görülmedi | SDA'yı GND'ye kısa süre çekip bırak; osiloskopta PC12 | 1 s'de FET'ler kapanır, PC12'de 10 ms ±1 ms darbe görülür; hat bırakılınca ~0,5 s içinde ölçüm geri gelir, FET'ler komut bekler | Ölçüm gelmiyorsa darbe sayısı ve I²C sıfırlama gözden geçirilir | |
+| 74 | **Watchdog resetinden sonra FET'ler komut bekler** | Reset sonrası açılış davranışı kartta görülmedi | FET'ler açıkken watchdog resetini zorla (hata ayıklayıcı bağlı değilken); ayrıca enerjiyi kesip ver | Açılışta FET'ler kapalı kalır, UART'ta "Reset nedeni: IWDG" yazar, ON komutuyla açılır; enerji kesip verince kendiliğinden açılır | Açılıyorsa `system_start` içindeki `iwdg_reset` değeri kontrol edilir | |

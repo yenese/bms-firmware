@@ -55,6 +55,18 @@
 #define LIM_PRECHG_TIMEOUT_MS          100U       /* ön şarj bu sürede bitmezse iptal */
 #define LIM_PRECHG_OVERLAP_MS          5U         /* DSG ve PRECHG birlikte açık kalma süresi */
 
+#define LIM_LATCH_RST_PULSE_MS         10U        /* Katman 2 mandalını silme darbesi (PC10) */
+#define LIM_LATCH_RST_SETTLE_MS        5U         /* darbeden sonra PC6'ya bakmadan önce bekleme */
+#define LIM_LATCH_RST_WAIT_MS          3000U      /* tetiklenmeden ya da son denemeden sonra en az bekleme */
+#define LIM_LATCH_RST_MAX_COUNT        3U         /* açılıştan beri en çok deneme */
+#define LIM_LATCH_RST_CURRENT_MA       2000       /* akım bunun altında değilse mandal silinmez: 2 A */
+
+#define LIM_WARN_CELL_OV_MV            3600       /* uyarı (FET kapatmaz): en yüksek hücre 3,60 V ve üstü */
+#define LIM_WARN_CELL_UV_MV            2700       /* uyarı: en düşük hücre 2,70 V ve altı */
+#define LIM_WARN_TEMP_HIGH_DC          420        /* uyarı: +42 °C ve üstü */
+#define LIM_WARN_DSG_OC_MA             50000      /* uyarı: deşarj akımı 50 A ve üstü */
+#define LIM_WARN_CHG_OC_MA             10000      /* uyarı: şarj akımı 10 A ve üstü (şartname 17 A, kesme burada 10,5 A) */
+
 #define LIM_BAL_START_DELTA_MV         20         /* dengelemeyi aç: V_max - V_min */
 #define LIM_BAL_STOP_DELTA_MV          10         /* dengelemeyi kapat */
 #define LIM_BAL_MIN_CELL_MV            3300       /* en yüksek hücre bunun altındaysa dengeleme yok */

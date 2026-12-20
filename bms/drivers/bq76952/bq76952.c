@@ -10,6 +10,7 @@
 #include "bq76952.h"
 #include "bq76952_prot.h"
 #include "bq76952_regs.h"
+#include "bsp_gpio.h"
 
 #define BQ76952_TIMEOUT_MS      (10U)
 #define BQ76952_WAIT_TRIES      (50U)
@@ -571,6 +572,17 @@ static bms_status_t write_board_config(const bq76952_dev_t *self)
     }
 
     return bq76952_prot_write(self);
+}
+
+void bq76952_recover(bq76952_dev_t *self)
+{
+    if (self == NULL)
+    {
+        return;
+    }
+
+    bsp_bq_reset_pulse();
+    bsp_i2c_reset(&self->i2c);
 }
 
 bms_status_t bq76952_init(bq76952_dev_t *self)

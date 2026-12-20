@@ -1,9 +1,10 @@
 /** @file storage.c
  *
- * @brief 64 baytlık kayıtları bank 2'nin ilk 16 sayfasına sırayla yazar.
+ * @brief 512 baytlık kayıtları bank 2'nin ilk 16 sayfasına sırayla yazar.
  *
  * Geçerli (uzunluk ve CRC-32) kayıtlar arasında sıra numarası en büyük olan son kayıttır. Sıradaki yuva sayfa
  * başıysa o sayfa silinir, değilse boş olmayan ya da okunamayan yuva atlanır; son kaydın sayfası silinmez.
+ * Kayıtlar büyük olduğu için yığında değil statik alanda tutulur.
  */
 
 #include <stdbool.h>
@@ -16,7 +17,7 @@
 #include "bsp_flash.h"
 
 #define STORAGE_PAGE_COUNT     16U
-#define STORAGE_RECORD_SIZE    64U
+#define STORAGE_RECORD_SIZE    512U
 #define STORAGE_SLOTS_PER_PAGE (BSP_FLASH_PAGE_SIZE / STORAGE_RECORD_SIZE)
 #define STORAGE_SLOT_COUNT     (STORAGE_PAGE_COUNT * STORAGE_SLOTS_PER_PAGE)
 
@@ -29,14 +30,19 @@ typedef struct
     uint32_t crc;
 } storage_record_t;
 
+_Static_assert(sizeof(storage_record_t) == STORAGE_RECORD_SIZE, "kayit boyutu yuva boyutuyla ayni olmali");
+
+static storage_record_t record;
+static storage_record_t readback;
+
 static bool     initialized = false;
 static bool     has_record  = false;
 static uint32_t last_slot   = 0U;
 static uint32_t last_seq    = 0U;
 
-static uint32_t record_crc(const storage_record_t *record)
+static uint32_t record_crc(const storage_record_t *rec)
 {
-    const uint8_t *bytes = (const uint8_t *)record;
+    const uint8_t *bytes = (const uint8_t *)rec;
     uint32_t crc = 0xFFFFFFFFUL;
     uint32_t i;
     uint32_t bit;
@@ -59,14 +65,14 @@ static uint32_t record_crc(const storage_record_t *record)
     return crc ^ 0xFFFFFFFFUL;
 }
 
-static bms_status_t read_record(uint32_t slot, storage_record_t *record)
+static bms_status_t read_record(uint32_t slot, storage_record_t *rec)
 {
     bms_status_t status;
 
-    status = bsp_flash_read(slot * STORAGE_RECORD_SIZE, (uint8_t *)record, sizeof(*record));
+    status = bsp_flash_read(slot * STORAGE_RECORD_SIZE, (uint8_t *)rec, sizeof(*rec));
     if (status == BMS_OK)
     {
-        if ((record->len == 0U) || (record->len > STORAGE_DATA_MAX) || (record->crc != record_crc(record)))
+        if ((rec->len == 0U) || (rec->len > STORAGE_DATA_MAX) || (rec->crc != record_crc(rec)))
         {
             status = BMS_ERR_CRC;
         }
@@ -77,7 +83,6 @@ static bms_status_t read_record(uint32_t slot, storage_record_t *record)
 
 bms_status_t storage_init(void)
 {
-    storage_record_t record;
     bms_status_t status;
     uint32_t slot;
 
@@ -107,8 +112,6 @@ bms_status_t storage_init(void)
 
 bms_status_t storage_write(const void *data, uint16_t len)
 {
-    storage_record_t record;
-    storage_record_t readback;
     bms_status_t status;
     uint32_t slot;
     uint32_t i;
@@ -172,7 +175,6 @@ bms_status_t storage_write(const void *data, uint16_t len)
 
 bms_status_t storage_read(void *data, uint16_t len)
 {
-    storage_record_t record;
     bms_status_t status;
 
     if ((data == NULL) || (len == 0U) || (len > STORAGE_DATA_MAX))

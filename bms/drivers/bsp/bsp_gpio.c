@@ -36,6 +36,10 @@ static const pin_map_t fet_map[FET_COUNT] =
     [FET_PRECHG] = { FET_PRECHG_PORT, FET_PRECHG_PIN }
 };
 
+static const pin_map_t latch_rst_map = { BOARD_MCU_LATCH_RST_PORT, BOARD_MCU_LATCH_RST_PIN };
+
+static const pin_map_t bq_rst_map = { BQ_RST_PORT, BQ_RST_PIN };
+
 static void (*volatile fault_cb)(void);
 static void (*volatile alert_cb)(void);
 
@@ -109,6 +113,23 @@ uint8_t bsp_pin_read(pin_t pin)
         level = read_high(&pin_map[pin]) ? 1U : 0U;
     }
     return level;
+}
+
+void bsp_latch_reset_on(void)
+{
+    write_pin(&latch_rst_map, true);
+}
+
+void bsp_latch_reset_off(void)
+{
+    write_pin(&latch_rst_map, false);
+}
+
+void bsp_bq_reset_pulse(void)
+{
+    write_pin(&bq_rst_map, true);
+    HAL_Delay(BQ_RST_PULSE_MS);
+    write_pin(&bq_rst_map, false);
 }
 
 void bsp_gpio_set_fault_callback(void (*cb)(void))

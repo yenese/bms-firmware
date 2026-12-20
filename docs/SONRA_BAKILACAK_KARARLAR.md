@@ -11,17 +11,22 @@ yapar.
 measurement, protection, statemachine (ön şarj, PC6, komutlar), dengeleme, durum LED'leri, UART CLI, flash kayıt
 katmanı, görevler ve watchdog.
 
-**Yazılmadı:** CAN (ekip arkadaşı), kestirim SoC/SoH (ekip arkadaşı), aşağıdaki maddeler.
+**Yazıldı (PC testi ve derleme; kartta denenmedi):** CAN sürücüsü (`bsp_can`) ve mesajları
+(`can_msg`), kestirim SoC/SoH (`app/estimation`).
+
+**Yazıldı (2026-12-19, PC testi ve derleme):** kestirimin flash kaydı, Katman 2 mandalını silme (PC10), NTC2/NTC3 okuma,
+CAN uyarı bitleri.
+
+**Yazılmadı:** aşağıdaki maddeler.
 
 ## 1. Yazılabilecek kod (kararı verilmiş ya da şartnamede tanımlı)
 
 | # | İş | Kaynak | Not |
 |---|---|---|---|
-| 9 | **170 MHz saatin kartta doğrulanması** | Şartname §1, T1, T6 | Saat 170 MHz'e geçti (HSE 8 MHz → PLL, TIM1 ARR 849 / Pulse 340, OSSI/OSSR = 1, PA8 Medium, TIM7 PSC 169, I²C Timing `0x40E2192F`); kartta doğrulanmadı. Kalan: FDCAN saat kaynağı CAN işinde seçilecek (HSI yasak). |
-| 25 | **PC11 `BQ_ALERT` kesmesi ve PC12 kurtarma darbesi (10 ms)** | T2, K-14 | Pinler CubeMX'te ayarlı, kod yok. PC12 1 s'den uzun HIGH kalırsa AFE kapanır. #6 ve #22 ile birlikte. |
-| 26 | **CLI'de eksik komutlar:** `prechg`, `latch_rst`, `can_tx`; `status`'ta State ve SoC, `cells`'te ΔV ve NTC2/3 | Şartname §4.3, T8 | `latch_rst` #3'ü, `can_tx` CAN'i, SoC kestirimi bekler. |
+| 9 | **170 MHz saatin kartta doğrulanması** | Şartname §1, T1, T6 | Saat 170 MHz'e geçti (HSE 8 MHz → PLL, TIM1 ARR 849 / Pulse 340, OSSI/OSSR = 1, PA8 Medium, TIM7 PSC 169, I²C Timing `0x40E2192F`); kartta doğrulanmadı. FDCAN saati PCLK1 = 170 MHz (HSE → PLL), 500 kbit/s. |
+| 26 | **CLI'de eksik komutlar:** `prechg`, `latch_rst`, `can_tx`; `status`'ta State ve SoC, `cells`'te ΔV ve NTC2/3 | Şartname §4.3, T8 | Hepsi artık yazılabilir; `latch_rst` için `CMD_LATCH_RESET` hazır. |
 | 28 | **Release derleme ayarında `bms` kaynak klasörü eksik** | `.cproject` | Release link hatası verir. CubeIDE'den eklenecek; kod değil. |
-| 29 | **60 satırı aşan fonksiyonlar** | REQ-SW-011 | İmzadan kapanış parantezine, boş satır dahil: `bq76952_init` 107, `check_temperature` 84, `balancing_step` 74, `cli_step` 65, `system_start` 64, `bq76952_subcmd_read` 64, `run_line` 62. |
+| 29 | **60 satırı aşan fonksiyonlar** | REQ-SW-011 | İmzadan kapanış parantezine, boş satır dahil: `bq76952_init` 107, `check_temperature` 84, `balancing_step` 74, `cli_step` 65, `system_start` 77, `bq76952_subcmd_read` 64, `run_line` 62. |
 
 ## 2. Karar bekleyenler
 
@@ -30,45 +35,52 @@ katmanı, görevler ve watchdog.
 | 20 | **Ölçüm makullük aralıkları ve ADC↔BQ çapraz kontrolü** | Yalnız iletişim/CRC hatası ve bayat veri geçersiz sayılıyor. Çapraz kontrol yalnız deşarj akımında (`SHUNT_OPEN`); hücre, sıcaklık, stack gerilimi için aralık yok. | Kopuk tel ya da bozuk sensör "geçerli" görünür (REQ-PRT-012, REQ-SW-025). | K-25 |
 | 6 | **BQ yedek alarm eşikleri ve alarmın okunması** | BQ'ya eşik yazılmıyor, alarm durumu okunmuyor. Driver'da okuma fonksiyonları hazır. | Yazılımın "ikinci gözü" yok. Sıra: normal < MCU < BQ < Katman 2. | K-11, K-15 |
 | 23 | **I²t kovası reset'te sıfırlanıyor** | Kova RAM'de. | Yüksek akımda reset olursa sıcak hücre "soğuk" sayılır. Seçenek: no-init RAM ya da reset sonrası dolu kova. | K-26 |
-| 7 | **Kalıcı arızada sonsuz reset döngüsü** | HAL init hatası, yığın taşması, BQ I²C kilidi (#22) → her ~0,5 s reset. | Her açılışta aynı arıza; N reset sonrası güvenli beklemeye geçmek gerekebilir. | K-24, K-26 |
-| 22 | **Bloklayan I²C, hat kilidi kurtarma yok** | Polling I²C (aktarım başına 10 ms), bus recovery yok. | SDA LOW kilitlenirse Supervisor aç kalır → reset döngüsü. Kart ölçümünden sonra (test #37). | K-04, K-25 |
 | 24 | **ADC yazılım filtresi** | Filtre yok (2026-12-08 kararı). | Şartname §3.2 PA1'de 16×/64× hareketli ortalama istiyor. Ya uygulanacak ya sapma olarak bildirilecek. Kartta gürültüye bakılır (kart testi 24, 25). | T3 |
 | 31 | **Dengeleme süre sınırı** | Yok. | REQ-PRT-008; süre matriste TBD. | K-28 |
 | 27 | **Ürün sürümünde CLI** | `COMMS_DEBUG_CLI 1`. | UART'tan FET sürülebiliyor. Ama şartname T8 CLI istiyor: teslimde açık mı kapalı mı? | K-28 |
-| 30 | **Flash'a ne yazılacak, ne sıklıkla** | Kayıt katmanı hazır, çağıran yok. | SoC/SoH, döngü, son arızalar (REQ-COM-005/006). Kestirim ile birlikte. Kayıt en çok 52 B. | K-23, K-28 |
+| 30 | **Flash'a başka ne yazılacak** | Kestirim kaydı (352 B) yazılıyor: SoC 1 puan değişince, kapasite ölçülünce ya da 10 dk'da bir. Bir kayıt en çok 500 B. | Döngü ve son arızalar yazılmıyor (REQ-COM-005/006). Yalnız son kayıt okunur: eklenirse aynı kayda konmalı. Pil değişince eski SoH kalır, kaydı silen komut yok. | K-23, K-28 |
 | 5 | **Şarj akımını kim sınırlıyor?** | Yazılım yalnız keser (10,5 A). | 28 V baradan doğrudan şarjda CHG FET'i tek araç. | K-15, sistem |
 | 21 | **`bq76952_dev_t` sahipliği** | `measurement.c` içinde statik, yalnız Afe görevi kullanıyor. | #6, #25 yazılırken başka yerden erişim gerekirse karar gerekir. | K-03 |
 | 10 | **Afe periyodu sabit 63 ms** | `vTaskDelayUntil`. | BQ ölçüm turuyla kayabilir; kart ölçümünden sonra. | K-24 |
 | 12 | **CubeMX `defaultTask` ve dinamik bellek** | 3 KB heap açık, kullanılmıyor. | Temizlik (REQ: açılıştan sonra dinamik bellek yok). | K-24 |
+| 39 | **CAN bus-off'ta deneme sınırı** | Şartname §4.1'deki gibi 100 ms'de bir `bsp_can_recover()`, sınırsız. | Arızalı düğüm hattı bozmayı sürdürebilir; sınır gerekir mi? | Comms |
+| 40 | **CAN kimlik süzme** | Bütün 11 bit çerçeveler alınıyor, 29 bit reddediliyor. | Yoğun hatta her çerçeve kesme üretir. | Comms |
+| 41 | **CAN acil `0x101` süresi (< 5 ms)** | Comms önceliği 2; Afe (4) bloklayan I²C okurken Comms bekler. | Arıza okumayla çakışırsa 5 ms aşılabilir. Kartta ölç; aşıyorsa Comms önceliği Afe'nin üstüne alınır. | Comms, kart testi 69 |
+| 42 | **Dengeleme kestirime katılmıyor** | Share Bus hücre akımı ölçülmüyor; estimation `balancing_is_active()`'i bilmiyor. | Hücre SoC'leri kayar (0,1 A varsayımıyla saatte 4 puan); saat çalışırken okunan gerilim kirli. Seçenek: dengelemede yalnız duraklama ölçümünü kullanmak ve belirsizliği büyütmek. | Dengeleme akımı kartta ölçülünce |
+| 43 | **Hücre modeli parametreleri** | `R1`, `tau1` yer tutucu; OCV/R0 tabloları Simscape A123, yalnız 25 °C. | Düz bölgede 2-3 mV OCV hatası birkaç puan SoC'dir. | Hücre testleri |
+| 44 | **Estimation heartbeat yok** | Supervisor'a bit göndermiyor. | Takılırsa SoC donar; okuyan `est_out_t.time_ms`'e bakmalı. | K-24 |
 
 ## 3. Başkasını bekleyenler
 
 ### CAN (ekip arkadaşı) — şartname §4, T7
 
-`0x100`–`0x104` TX, `0x101` acil, `0x200` RX (anahtar 0xA5), bus-off kurtarma, `BMS_8S1P_Avionics.dbc`. Ön koşul #9.
-Bizim kodda CAN için **henüz hazır olmayanlar**:
-- `0x100 BMS_State` (INIT…FAULT): kodda durum değişkeni yok, FET pinlerinden ve arızalardan türetilecek.
-- `0x101` hata bitleri şartname sırasında; bizim `PROT_*` bit numaraları farklı, çevrilecek. `b7 PRECHG_TIMEOUT` şu an
-  dışarı verilmiyor (StateMachine içinde), `b10 CAN_WD_TIMEOUT` yeni.
-- `0x101 Warning_Bitmask`: uyarı eşikleri (K-15 "Uyarı" sütunu) kodlanmadı.
-- Akım işareti: içeride şarj +, CAN'de deşarj + (K-25; çevirme Comms'ta).
-- `0x200`: `ENABLE_DSG/CHG/BOTH`, `SAFE_OFF` → `system_send_command()`; `BAL_AUTO/FORCE_OFF` →
-  `balancing_set_enabled()`; `RESET_HW_LATCH` → #3.
-- 170 MHz ve izole transceiver: BOM ADM3055E, şartname ADM3053 diyor (#32).
+Yazıldı: `bsp_can` (500 kbit/s) ve `app/comms/can_msg` (`0x100`–`0x104`, `0x200`, acil `0x101`, bus-off kurtarma),
+`docs/BMS_8S1P_Avionics.dbc`. Mesaj alanı değişirse `.dbc` de değişir. Kalan:
+
+- `0x101 Warning_Bitmask`: b0 OV, b1 UV, b2 OT, b3 OC. Bit sırası şartnamede yok, bizim seçimimiz; ana bilgisayar tarafıyla
+  onaylanmalı. Şarj akımı uyarısı 10 A: şartnamenin 17 A'i bizim kesme eşiğimizin (10,5 A) üstünde kalıyor.
+- `RESET_HW_LATCH` uygulanıyor, donanım onayı #3'te. 3 deneme sınırı reset'e kadar kalıcı (bizim yorumumuz).
+- NTC2 ve NTC3 yalnız bilgi olarak gidiyor, korumada kullanılmıyor: #18.
+- `PROT_ADC_FAULT`, `PROT_BQ_ALARM`, `PROT_CHG_TIMEOUT` için şartnamede bit yok: FET'ler kapanır, durum FAULT olabilir ama
+  `0x101`'de sebep görünmez. b11–b15 boş; şartname sahibiyle kararlaştırılmalı.
+- `CAN_WD_TIMEOUT` süresi 3 s (şartname §4.1). Şu an yalnız bit; ana bilgisayar susunca FET'ler kapansın mı?
+- Aynı `ENABLE` komutu tekrar tekrar gelirse kilitli arıza her seferinde yeniden açılıyor; önlem kararı bekliyor.
+- İzole transceiver: BOM ADM3055E, şartname ADM3053 diyor (#32).
 
 ### Kestirim SoC/SoH (ekip arkadaşı) — REQ-EST
 
-`estimation_task` boş. Çıktı `pack_cells_write_est_all()`; kalıcı kayıt #30; CAN ve CLI'de SoC bunu bekliyor.
+Yazıldı (`app/estimation`): hücre değerleri `pack_cells_write_est_all()`, paket değerleri `MB_EST`. Kalıcı kayıt yazıldı (#30). Kalan:
+dengeleme #42, CLI'de gösterim.
 
 ### Donanım ekibi
 
 | # | Sorulacak / bildirilecek |
 |---|---|
-| 3 | **PC10 latch reset** (AS-10): kod yazılmadı. Şartname §2.1: yalnız CAN komutu ya da kontrollü kurtarma (en çok 3 deneme, ≥3 s), ön koşullu 10 ms darbe. Sürekli HIGH 102 A korumasını kapatır (REQ-SYS-003). |
+| 3 | **PC10 latch reset** (AS-10): kod şartnameye göre yazıldı (`statemachine.c`), **donanım ekibi devreyi (Q1, `~CLR` yönü) onaylamadan kullanılmamalı**. Şartname §2.1: yalnız CAN komutu ya da kontrollü kurtarma (en çok 3 deneme, ≥3 s), ön koşullu 10 ms darbe. Sürekli HIGH 102 A korumasını kapatır (REQ-SYS-003). |
 | 2 | **BQ76952 FET kesemiyor:** FET'leri yalnız MCU sürüyor; MCU kilitlenirse Katman 2 (akım) dışında kesen yok (REQ-SYS-018, REQ-PRT-014). |
 | 33 | **Reset anında DSG (PC7) ve PRECHG (PC9) pull-down'u** şemadan doğrulanmadı (test #36). |
 | 8 | **Harici watchdog:** TPS3431 BOM'da, şemada yok; yalnız IWDG var. |
-| 18 | **NTC sayısı ve yeri** (AS-04): BQ'da TS1–TS3 ayarlı, kod yalnız TS1 okuyor; T2 üç NTC istiyor. Hangisi MOSFET/kart? Hücre giriş listesi `board.h`'de varsayım. |
+| 18 | **NTC sayısı ve yeri** (AS-04): BQ'da TS1–TS3 ayarlı; koruma yalnız TS1'e bakıyor, TS2 ve TS3 yalnız CAN'de gösteriliyor. Hangisi MOSFET/kart? Hücre giriş listesi `board.h`'de varsayım. |
 | 34 | **LED'ler:** PE2/PE3/PE4'e LED + 1 kΩ eklenmesi. |
 | 32 | **BOM ↔ şartname farkları:** akım yükselteci (INA241A2 G=20 ↔ INA240A3 G=100), CAN transceiver (ADM3055E ↔ ADM3053), FM25V10 FRAM (BOM'da var, kullanılmıyor, #19), TPS3431. ADC ölçeği (175 A/V) şartnameye göre. |
 | 17 | **I2C1_SCL:** `.ioc` ve şartname PA15; eski `mcu_şematik.pdf` PB6 gösteriyor. |
@@ -107,3 +119,6 @@ Bizim kodda CAN için **henüz hazır olmayanlar**:
 | 15 | CAN'de akım işareti | 2026-12-07: içeride şarj +, Comms çevirir. K-25 |
 | 16 | Kalıcı kayıt kapsamı | 2026-12-14: genel "son kayıt" katmanı yazıldı; içerik #30. K-28 |
 | 19 | BOM'da FM25V10 satırı | FRAM kaldırıldı (K-13); donanıma bildirim #32'de. |
+| 22 | Bloklayan I²C, hat kilidi kurtarma | 2026-12-20: hat kilitlenirse FET'ler 1 s sonra BQ_FAULT ile kapanır, BQ PC12 ile yeniden başlatılır ve I²C birimi sıfırlanır; gerçek süre kart testi #37'de ölçülecek. K-28 |
+| 25 | PC11 `BQ_ALERT` kesmesi ve PC12 kurtarma darbesi (10 ms) | 2026-12-20: PC11 daha önce yazıldı, PC12 şimdi yazıldı (`bsp_bq_reset_pulse`). K-28 |
+| 7 | Kalıcı arızada sonsuz reset döngüsü | 2026-12-20: ayrı güvenli mod ya da reset sayacı yok; watchdog reseti sonrası iki yön ON komutu bekler (`statemachine_init(true)`). K-28 |

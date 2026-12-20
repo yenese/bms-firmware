@@ -12,10 +12,14 @@ DSG'nin ön şarj sırası için küçük bir adım değişkeni (`dsg_step`) tut
 - `bool statemachine_fault_waiting(void)`: bir yön arıza (`LATCHED_FAULTS`), PC6 ya da ön şarj zaman aşımı yüzünden
   komut bekliyorsa `true` (arıza LED'i `LED_FAULT`, kırmızı, için). Elle OFF sayılmaz; o yönün ON komutu kabul
   edilince silinir.
+- `statemachine_init(bool wait_command)`: açılışta bir kez, görev başlamadan çağrılır; `true` ise (watchdog reseti) iki yön ON komutu bekler, FET'lere dokunmaz.
+- `statemachine_latch_reset_count()`: açılıştan beri mandal silme denemesi (CAN `0x101` bayt 7).
+  `statemachine_latch_reset_busy()`: darbe sürüyor; StateMachine görevi o sırada 1 ms'de bir çalışır.
 - `sm_data_t`: `now_ms` (`HAL_GetTick`), `faults` (ADC | BQ koruma maskesi), `adc_valid`, `bq_valid`,
-  `pack_n_mv` (ADC ölçümü), `command`.
-- `sm_command_t`: `CMD_NONE`, `CMD_CHG_ON`, `CMD_CHG_OFF`, `CMD_DSG_ON`, `CMD_DSG_OFF`, `CMD_ALL_ON`, `CMD_ALL_OFF`.
-  Komutlar `system_send_command()` ile kuyruğa yazılır (çağıran: UART CLI; CAN henüz yok).
+  `pack_n_mv` ve `adc_current_ma` (ADC ölçümü), `command`.
+- `sm_command_t`: `CMD_NONE`, `CMD_CHG_ON`, `CMD_CHG_OFF`, `CMD_DSG_ON`, `CMD_DSG_OFF`, `CMD_ALL_ON`, `CMD_ALL_OFF`,
+  `CMD_LATCH_RESET`.
+  Komutlar `system_send_command()` ile kuyruğa yazılır (çağıran: UART CLI ve CAN).
 
 ## Arıza şablonları
 
@@ -33,7 +37,7 @@ Protection bitleri koşul geçince kendini sildiği için "komut bekliyor" bilgi
 
 ## Her çalışmada
 
-`safe_to_open` = PC6 = 0 ve ADC ve BQ verisi geçerli. Veri yokken koruma bitleri 0 görünür; bu yüzden geçerli veri
+`safe_to_open` = PC6 = 0, mandal silme sırası çalışmıyor, ADC ve BQ verisi geçerli. Veri yokken koruma bitleri 0 görünür; bu yüzden geçerli veri
 gelmeden hiçbir şey açılmaz.
 
 1. **Kapat** (koşulsuz)
@@ -49,7 +53,7 @@ gelmeden hiçbir şey açılmaz.
    - DSG: aynı koşullar ve `dsg_step == DSG_OFF` ise doğrudan açılmaz, ön şarj başlar.
 4. **Ön şarj** (`update_dsg_step`)
 
-Açılışta bayraklar `false` olduğu için ilk geçerli veride iki yön açılır (DSG ön şarjla). Açılış, arıza sonrası
+Normal açılışta bayraklar `false` olduğu için ilk geçerli veride iki yön açılır (DSG ön şarjla); watchdog resetinden sonra `statemachine_init(true)` ile iki yön ON komutu bekler. Açılış, arıza sonrası
 kendiliğinden açılma ve komutla açma aynı 3. adımdan geçer; DSG hiçbir yoldan ön şarjsız açılamaz. Bitler hiçbir
 zaman FET açmaz; kullanıcının OFF'u arıza olmasa da kalıcıdır.
 
@@ -69,9 +73,18 @@ Yük tarafındaki kondansatörlere ani akımı önlemek için DSG her açılış
 Bozuk bir `dsg_step` değerinde DSG ve PRECHG kapanır, `DSG_OFF`. Ön şarj başladığı turda bitebilir (kondansatör
 zaten doluysa). StateMachine en geç 2 ms'de bir çalıştığı için devir gerçekte 5–6 ms, zaman aşımı 100–102 ms sürer.
 
+## Katman 2 mandalını silme
+
+`CMD_LATCH_RESET` (şartname §2.1). PC10 10 ms HIGH, sonra LOW, 5 ms bekle. **PC10 HIGH iken 102 A donanım koruması
+çalışmaz**; bu yüzden sıra bitene kadar `safe_to_open` false'tur ve hiçbir FET açılmaz. `system_halt()` de PC10'u LOW yapar.
+
+Komut yalnız şu koşulların hepsinde kabul edilir, yoksa yok sayılır: PC6 = 1; üç FET kapalı; ADC ve BQ verisi geçerli;
+arıza maskesi 0; ADC akımı ±2 A içinde; tetiklenmeden ve son denemeden beri 3 s geçti; açılıştan beri 3'ten az deneme.
+
+Mandal silinince FET açılmaz, iki yön ON komutu bekler. Deneme sayısı yalnız reset'te sıfırlanır.
+
 ## Bilinen sınırlar
 
-- Reddedilen komutun ve ön şarj zaman aşımının bildirimi yok (CAN ile gelecek).
-- `ENABLE_BOTH` gibi şartname komutlarının eşlemesi CAN ile yapılacak.
+- Reddedilen komutun ayrı bildirimi yok.
 - Kartta denenmedi; ön şarjın gerçek süresi direnç ve yük kondansatörüne bağlı, ölçülecek.
-- Katman 2 mandalını sıfırlama (PC10) yok (AS-10).
+- PC10 → `~CLR` devresi donanım ekibince onaylanmadı (AS-10, KART_TESTLERI #71).

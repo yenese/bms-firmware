@@ -11,14 +11,20 @@
  * engellemez); Supervisor üç bit de geldiyse IWDG'yi besler. Bütün UART ve driver init işleri
  * ile measurement_init ilk FreeRTOS çağrısından önce yapılır. Supervisor her 100 ms turunda kritik
  * görev bitlerini ve arıza kutularını okuyup supervisor_step'i çağırır; besleme ve LED yönetimi
- * app/supervisor içindedir.
+ * app/supervisor içindedir. Watchdog resetinden sonra açılışta iki yön ON komutu bekler (statemachine_init).
+ * Estimation her 100 ms'de son BQ ölçümünü ve FET durumunu okuyup estimation_step'i çağırır; sonuç MB_EST'e,
+ * hücre SoC/SoH değerleri pack_cells'e yazılır. Kaydetme zamanı gelince kaydı est_record'a kopyalayıp Storage'ı
+ * uyandırır; flash'a Storage yazar, yazma bitene kadar (est_save_pending) est_record'a dokunulmaz. Açılışta son
+ * kayıt okunup estimation_init'e verilir, kayıt yoksa kestirim kayıtsız başlar.
  * StateMachine arıza maskesi değişince (ProtFast/Afe uyandırır), komut gelince ya da en geç 2 ms'de
- * bir çalışır; mailbox'ları okuyup sm_data_t'yi doldurur ve statemachine_step'i çağırır (kutu boşsa
- * veri geçersiz sayılır). system_send_command komutu 4 elemanlı kuyruğa yazar ve görevi uyandırır,
- * kuyruk doluysa atar; her turda bir komut işlenir. StateMachine görevi balancing_step'i de çağırır.
- * Comms görevi 100 ms'de bir aynı kutuları okuyup cli_step'i çağırır ve dönen komutu kuyruğa gönderir;
+ * bir (PC10 darbesi sürerken 1 ms'de bir) çalışır; mailbox'ları okuyup sm_data_t'yi doldurur ve
+ * statemachine_step'i çağırır (kutu boşsa veri geçersiz sayılır). system_send_command komutu 4 elemanlı kuyruğa
+ * yazar ve görevi uyandırır, kuyruk doluysa atar; her turda bir komut işlenir. StateMachine görevi
+ * balancing_step'i de çağırır.
+ * Comms görevi CAN çerçevesi gelince, arıza maskesi değişince ya da en geç 5 ms'de bir çalışır: CAN komutlarını
+ * kuyruğa gönderir, aynı kutuları ve MB_EST'i okuyup can_msg_step'i çağırır. 100 ms'de bir cli_step'i çağırır;
  * COMMS_DEBUG_CLI 0 ise komut satırı çalışmaz. Flash hazırsa açılışta storage_init çağrılır.
- * PC6 (Katman 2 FAULT) yükselen kenarında fault_isr StateMachine'i uyandırır.
+ * PC6 (Katman 2 FAULT) yükselen kenarında fault_isr StateMachine'i ve Comms'u uyandırır.
  */
 
 #include <stdbool.h>
@@ -37,15 +43,18 @@
 #include "rtos_obj.h"
 #include "bms_status.h"
 #include "measurement.h"
+#include "estimation.h"
 #include "protection.h"
 #include "bq_protection.h"
 #include "statemachine.h"
 #include "balancing.h"
+#include "can_msg.h"
 #include "cli.h"
 #include "storage.h"
 #include "supervisor.h"
 #include "sw_timer.h"
 #include "bsp_adc.h"
+#include "bsp_can.h"
 #include "bsp_flash.h"
 #include "bsp_gpio.h"
 #include "bsp_iwdg.h"
@@ -69,10 +78,11 @@
 
 #define PROTFAST_TIMEOUT_MS      5U
 #define STATE_TIMEOUT_MS         2U
+#define STATE_LATCH_TIMEOUT_MS   1U
 #define AFE_PERIOD_MS            63U
-#define ESTIMATION_PERIOD_MS     100U
-#define COMMS_PERIOD_MS          100U
-#define STORAGE_PERIOD_MS        100U
+#define ESTIMATION_PERIOD_MS     EST_PERIOD_MS
+#define COMMS_TIMEOUT_MS         5U
+#define CLI_PERIOD_MS            100U
 #define SUPERVISOR_PERIOD_MS     100U
 
 #define HB_PROTFAST (1UL << 0)
@@ -104,6 +114,7 @@ typedef enum
     MB_BQ,
     MB_PROT_ADC,
     MB_PROT_BQ,
+    MB_EST,
     MB_COUNT
 } mailbox_id_t;
 
@@ -119,10 +130,16 @@ static uint8_t adc_mb_storage[sizeof(meas_adc_t)];
 static uint8_t bq_mb_storage[sizeof(meas_bq_t)];
 static uint8_t prot_adc_mb_storage[sizeof(prot_faults_t)];
 static uint8_t prot_bq_mb_storage[sizeof(prot_faults_t)];
+static uint8_t est_mb_storage[sizeof(est_out_t)];
 
 static uint8_t command_queue_storage[COMMAND_QUEUE_DEPTH * sizeof(sm_command_t)];
 static StaticQueue_t command_queue_buf;
 static QueueHandle_t command_queue;
+
+static uint8_t est_record[EST_SAVE_BYTES];
+static volatile bool est_save_pending = false;
+
+_Static_assert(EST_SAVE_BYTES <= STORAGE_DATA_MAX, "kestirim kaydi storage kaydina sigmali");
 
 static void protfast_task(void *arg);
 static void state_task(void *arg);
@@ -148,7 +165,8 @@ static rtos_mailbox_t mailboxes[MB_COUNT] =
     [MB_ADC] = { .storage = adc_mb_storage, .item_size = sizeof(meas_adc_t) },
     [MB_BQ]  = { .storage = bq_mb_storage,  .item_size = sizeof(meas_bq_t) },
     [MB_PROT_ADC] = { .storage = prot_adc_mb_storage, .item_size = sizeof(prot_faults_t) },
-    [MB_PROT_BQ]  = { .storage = prot_bq_mb_storage,  .item_size = sizeof(prot_faults_t) }
+    [MB_PROT_BQ]  = { .storage = prot_bq_mb_storage,  .item_size = sizeof(prot_faults_t) },
+    [MB_EST] = { .storage = est_mb_storage, .item_size = sizeof(est_out_t) }
 };
 
 static void protfast_task(void *arg)
@@ -181,6 +199,7 @@ static void protfast_task(void *arg)
         if (faults != last_faults)
         {
             (void)xTaskNotifyGive(tasks[TASK_STATE].handle);
+            (void)xTaskNotifyGive(tasks[TASK_COMMS].handle);
             last_faults = faults;
         }
 
@@ -196,12 +215,14 @@ static void state_task(void *arg)
     prot_faults_t bq_faults;
     sm_command_t command;
     sm_data_t data;
+    uint32_t timeout_ms;
 
     (void)arg;
 
     for (;;)
     {
-        (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(STATE_TIMEOUT_MS));
+        timeout_ms = statemachine_latch_reset_busy() ? STATE_LATCH_TIMEOUT_MS : STATE_TIMEOUT_MS;
+        (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(timeout_ms));
 
         (void)memset(&adc, 0, sizeof(adc));
         (void)memset(&bq, 0, sizeof(bq));
@@ -224,6 +245,7 @@ static void state_task(void *arg)
         data.adc_valid = adc.valid;
         data.bq_valid = bq.valid;
         data.pack_n_mv = adc.pack_n_mv;
+        data.adc_current_ma = adc.current_ma;
         data.command = command;
 
         statemachine_step(&data);
@@ -284,6 +306,7 @@ static void afe_task(void *arg)
         if (faults != last_faults)
         {
             (void)xTaskNotifyGive(tasks[TASK_STATE].handle);
+            (void)xTaskNotifyGive(tasks[TASK_COMMS].handle);
             last_faults = faults;
         }
     }
@@ -291,6 +314,9 @@ static void afe_task(void *arg)
 
 static void estimation_task(void *arg)
 {
+    meas_bq_t bq;
+    est_out_t est;
+    bool fets_off;
     TickType_t last_wake;
 
     (void)arg;
@@ -299,44 +325,78 @@ static void estimation_task(void *arg)
     for (;;)
     {
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(ESTIMATION_PERIOD_MS));
+
+        (void)memset(&bq, 0, sizeof(bq));
+        (void)xQueuePeek(mailboxes[MB_BQ].handle, &bq, 0U);
+
+        fets_off = !bsp_fet_is_on(FET_DSG) && !bsp_fet_is_on(FET_CHG) && !bsp_fet_is_on(FET_PRECHG);
+
+        estimation_step(&bq, fets_off, HAL_GetTick(), &est);
+
+        (void)xQueueOverwrite(mailboxes[MB_EST].handle, &est);
+        (void)pack_cells_write_est_all(est.cell_soc, est.cell_soh);
+
+        if (!est_save_pending && estimation_save_due(&est) &&
+            (estimation_save(est_record, sizeof(est_record)) == BMS_OK))
+        {
+            est_save_pending = true;
+            (void)xTaskNotifyGive(tasks[TASK_STORAGE].handle);
+        }
     }
 }
 
 static void comms_task(void *arg)
 {
-    TickType_t last_wake;
-#if COMMS_DEBUG_CLI
     meas_adc_t adc;
     meas_bq_t bq;
+    est_out_t est;
     prot_faults_t adc_faults;
     prot_faults_t bq_faults;
     sm_command_t command;
+    bms_time_ms_t now_ms;
+#if COMMS_DEBUG_CLI
+    sw_timer_t cli_timer;
+
+    sw_timer_start(&cli_timer, HAL_GetTick());
 #endif
 
     (void)arg;
-    last_wake = xTaskGetTickCount();
 
     for (;;)
     {
-        vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(COMMS_PERIOD_MS));
-#if COMMS_DEBUG_CLI
+        (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(COMMS_TIMEOUT_MS));
+        now_ms = HAL_GetTick();
+
+        while (can_msg_read_command(now_ms, &command))
+        {
+            system_send_command(command);
+        }
 
         (void)memset(&adc, 0, sizeof(adc));
         (void)memset(&bq, 0, sizeof(bq));
+        (void)memset(&est, 0, sizeof(est));
 
         adc_faults = 0U;
         bq_faults = 0U;
 
         (void)xQueuePeek(mailboxes[MB_ADC].handle, &adc, 0U);
         (void)xQueuePeek(mailboxes[MB_BQ].handle, &bq, 0U);
+        (void)xQueuePeek(mailboxes[MB_EST].handle, &est, 0U);
         (void)xQueuePeek(mailboxes[MB_PROT_ADC].handle, &adc_faults, 0U);
         (void)xQueuePeek(mailboxes[MB_PROT_BQ].handle, &bq_faults, 0U);
 
-        command = cli_step(&adc, &bq, adc_faults | bq_faults, HAL_GetTick());
+        can_msg_step(&adc, &bq, &est, adc_faults | bq_faults, HAL_GetTick());
 
-        if (command != CMD_NONE)
+#if COMMS_DEBUG_CLI
+        if (sw_timer_expired(&cli_timer, now_ms, CLI_PERIOD_MS))
         {
-            system_send_command(command);
+            sw_timer_start(&cli_timer, now_ms);
+            command = cli_step(&adc, &bq, adc_faults | bq_faults, now_ms);
+
+            if (command != CMD_NONE)
+            {
+                system_send_command(command);
+            }
         }
 #endif
     }
@@ -344,14 +404,17 @@ static void comms_task(void *arg)
 
 static void storage_task(void *arg)
 {
-    TickType_t last_wake;
-
     (void)arg;
-    last_wake = xTaskGetTickCount();
 
     for (;;)
     {
-        vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(STORAGE_PERIOD_MS));
+        (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+
+        if (est_save_pending)
+        {
+            (void)storage_write(est_record, sizeof(est_record));
+            est_save_pending = false;
+        }
     }
 }
 
@@ -419,6 +482,23 @@ static void fault_isr(void)
     }
 
     vTaskNotifyGiveFromISR(tasks[TASK_STATE].handle, &woken);
+    if (tasks[TASK_COMMS].handle != NULL)
+    {
+        vTaskNotifyGiveFromISR(tasks[TASK_COMMS].handle, &woken);
+    }
+    portYIELD_FROM_ISR(woken);
+}
+
+static void can_isr(void)
+{
+    BaseType_t woken = pdFALSE;
+
+    if (tasks[TASK_COMMS].handle == NULL)
+    {
+        return;
+    }
+
+    vTaskNotifyGiveFromISR(tasks[TASK_COMMS].handle, &woken);
     portYIELD_FROM_ISR(woken);
 }
 
@@ -453,6 +533,9 @@ void system_start(void)
     bms_status_t adc_status;
     bms_status_t flash_status;
     bms_status_t storage_status = BMS_OK;
+    bms_status_t can_status;
+    bms_status_t est_status;
+    bool est_saved = false;
     size_t i;
 
     iwdg_reset = bsp_iwdg_caused_reset();
@@ -463,11 +546,15 @@ void system_start(void)
     if (flash_status == BMS_OK)
     {
         storage_status = storage_init();
+        est_saved = (storage_status == BMS_OK) && (storage_read(est_record, sizeof(est_record)) == BMS_OK);
     }
+    can_status = bsp_can_init();
 
     measurement_init();
     protection_init();
     bq_protection_init();
+    statemachine_init(iwdg_reset);
+    est_status = estimation_init(est_saved ? est_record : NULL, sizeof(est_record));
 
     if (uart_status == BMS_OK)
     {
@@ -479,6 +566,8 @@ void system_start(void)
         report_init_error("adc", adc_status);
         report_init_error("flash", flash_status);
         report_init_error("storage", storage_status);
+        report_init_error("can", can_status);
+        report_init_error("estimation", est_status);
     }
 
     if (pack_cells_init() != BMS_OK)
@@ -512,6 +601,7 @@ void system_start(void)
     bsp_adc_set_callback(adc_isr);
     bsp_gpio_set_fault_callback(fault_isr);
     bsp_gpio_set_alert_callback(alert_isr);
+    bsp_can_set_rx_callback(can_isr);
 }
 
 void system_halt(void)
@@ -521,6 +611,7 @@ void system_halt(void)
     bsp_fet_off(FET_CHG);
     bsp_fet_off(FET_DSG);
     bsp_fet_off(FET_PRECHG);
+    bsp_latch_reset_off();
 
     (void)bsp_iwdg_start();
 

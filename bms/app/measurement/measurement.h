@@ -5,7 +5,8 @@
  * Birimler tam sayıdır: gerilim mV, akım mA (şarj +, deşarj -), sıcaklık 0,1 °C. meas_adc_t ADC
  * yolundan (akım yalnızca deşarjı görür, şarjda 0), meas_bq_t BQ76952'den gelir. Geçersiz turda
  * ölçüm alanları 0 ve valid false olur. Her *_step çağrısı çıktı parametresi NULL ise hiçbir şey
- * yapmaz. meas_bq_t.time_ms'i measurement doldurmaz, çağıran yazar.
+ * yapmaz. meas_bq_t.time_ms'i measurement doldurmaz, çağıran yazar. TS2 ve TS3 yalnız bilgi içindir (CAN 0x104):
+ * korumada kullanılmaz, takılı değilse ya da aralık dışıysa MEAS_NTC_NONE olur, turu geçersiz yapmaz.
  */
 
 #ifndef MEASUREMENT_H
@@ -20,6 +21,10 @@
 #define MEAS_TEMP_COUNT 2U
 #define MEAS_TEMP_INT   0U
 #define MEAS_TEMP_TS1   1U
+#define MEAS_NTC_COUNT  2U
+#define MEAS_NTC_TS2    0U
+#define MEAS_NTC_TS3    1U
+#define MEAS_NTC_NONE   INT16_MIN
 
 typedef struct
 {
@@ -38,6 +43,7 @@ typedef struct
     int32_t         passed_charge_mah;          /* BQ'nun saydığı geçen yük, mAh */
     uint32_t        passed_time_s;              /* geçen yükün sayıldığı süre, s */
     bms_deci_degc_t temp_dc[MEAS_TEMP_COUNT];   /* sıcaklık, 0,1 °C; [MEAS_TEMP_INT] kart içi, [MEAS_TEMP_TS1] hücre NTC'si */
+    bms_deci_degc_t ntc_dc[MEAS_NTC_COUNT];     /* TS2 ve TS3, 0,1 °C; tur başına biri yenilenir; veri yoksa MEAS_NTC_NONE */
     bms_time_ms_t   time_ms;                    /* ölçümün alındığı zaman, ms (Afe görevi yazar) */
     bool            valid;                      /* true: bu turun verisi düzgün */
 } meas_bq_t;

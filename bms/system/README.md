@@ -22,18 +22,20 @@ dizileri `task_id_t` / `mailbox_id_t` enum indisleriyle tutulur. Çalışma anı
 | StateMachine | 6 | 256 | Arıza maskesi değişince, komut gelince ya da en geç 2 ms |
 | Supervisor | 5 | 256 | 100 ms |
 | Afe | 4 | 512 | `PC11 BQ_ALERT` düşen kenarı veya 63 ms |
-| Estimation | 3 | 512 | 100 ms |
-| Comms | 2 | 512 | 100 ms |
-| Storage | 1 | 256 | 100 ms |
+| Estimation | 3 | 512 | 100 ms (`EST_PERIOD_MS`) |
+| Comms | 2 | 512 | CAN çerçevesi gelince, arıza maskesi değişince ya da en geç 5 ms; CLI 100 ms |
+| Storage | 1 | 256 | Estimation uyandırınca |
 
 Her görevin ayrı fonksiyonu var; uygulama modülleri geldikçe `xxx_step()` çağrılır. Şimdilik ProtFast ve Afe
-`measurement` ve `protection`, StateMachine `statemachine_step` çağırır, Comms dört kutuyu okuyup `cli_step`
-(`app/comms`) çağırır ve dönen komutu `system_send_command()` ile gönderir; Estimation ve Storage gövdeleri boştur.
+`measurement` ve `protection`, StateMachine `statemachine_step` çağırır, Comms beş kutuyu okuyup
+`can_msg_step` ve `cli_step` (`app/comms`) çağırır, gelen komutları `system_send_command()` ile gönderir, Estimation
+`estimation_step` çağırır; kaydetme zamanı gelince kaydı `est_record`'a koyup Storage'ı uyandırır, Storage flash'a yazar.
 
 ## Ölçüm kuyrukları
 
-Dört tek elemanlı statik kuyruk (`rtos_mailbox_init()`, `xQueueCreateStatic`, eleman sayısı 1): `mailboxes[MB_ADC]`
-(`meas_adc_t`), `mailboxes[MB_BQ]` (`meas_bq_t`), `mailboxes[MB_PROT_ADC]` ve `mailboxes[MB_PROT_BQ]` (`prot_faults_t`). Oluşturma `system_start()` içinde, driver init'lerinden sonra ve görevlerden önce;
+Beş tek elemanlı statik kuyruk (`rtos_mailbox_init()`, `xQueueCreateStatic`, eleman sayısı 1): `mailboxes[MB_ADC]`
+(`meas_adc_t`), `mailboxes[MB_BQ]` (`meas_bq_t`), `mailboxes[MB_PROT_ADC]` ve `mailboxes[MB_PROT_BQ]` (`prot_faults_t`),
+`mailboxes[MB_EST]` (`est_out_t`). Oluşturma `system_start()` içinde, driver init'lerinden sonra ve görevlerden önce;
 NULL dönerse `system_halt()`. `measurement_init()` driver init'leriyle birlikte, FreeRTOS öncesi çağrılır.
 
 - ProtFast: ADC bildirimi gelse de 5 ms zaman aşımı dolsa da `measurement_adc_step()`, `MB_BQ`'yu
@@ -45,6 +47,9 @@ NULL dönerse `system_halt()`. `measurement_init()` driver init'leriyle birlikte
   `measurement_bq_step()`, `time_ms = HAL_GetTick()`, `protection_bq_step()`, `pack_cells_write_voltages_all()`,
   `MB_BQ` ve heartbeat işlenir; her uyanışta (PC11 dahil) `measurement_bq_alarm_step()` + `bq_protection_step()`
   çalışır. İki maskenin birleşimi `MB_PROT_BQ`'ya yazılır, değiştiyse StateMachine uyandırılır. BQ arızası heartbeat'i engellemez.
+- Estimation: her 100 ms `MB_BQ`'yu `xQueuePeek` ile okur (kutu boşsa `valid = false` kalır), FET pinlerinden `fets_off`
+  üretir, `estimation_step()` çağırır; sonucu `MB_EST`'e, hücre SoC/SoH'sini `pack_cells_write_est_all()` ile tabloya
+  yazar. Heartbeat göndermez (#44). `MB_EST`'i Comms okur (`0x100`).
 - `MB_PROT_ADC` ve `MB_PROT_BQ`: tek elemanlı kuyruk, eleman `prot_faults_t`. Okuyan StateMachine, Comms ve
   Supervisor (LED'ler).
 
@@ -53,14 +58,15 @@ NULL dönerse `system_halt()`. `measurement_init()` driver init'leriyle birlikte
 - `state_task`: `ulTaskNotifyTake(pdTRUE, 2 ms)` (`STATE_TIMEOUT_MS`). Her uyanışta `meas_adc_t`, `meas_bq_t` ve iki
   maske sıfırlanır, dört kutu `xQueuePeek` ile okunur; kutu henüz boşsa `valid = false` kalır ve hiçbir FET açılmaz.
   Komut kuyruğundan en fazla bir komut alınır (yoksa `CMD_NONE`). `sm_data_t` doldurulur (`now_ms = HAL_GetTick()`,
-  `faults = ADC | BQ`, `adc_valid`, `bq_valid`, `pack_n_mv = adc.pack_n_mv`, `command`), `statemachine_step()`
+  `faults = ADC | BQ`, `adc_valid`, `bq_valid`, `pack_n_mv = adc.pack_n_mv`, `adc_current_ma = adc.current_ma`, `command`), `statemachine_step()`
   çağrılır, sonra heartbeat. `statemachine_step()`'in hemen ardından aynı `meas_bq_t`, `faults` ve `now_ms` ile
   `balancing_step()` (`app/balancing`) çağrılır.
 - Uyandıranlar: ProtFast ve Afe (maske değişince), `system_send_command()`, PC6 yükselen kenarı (`fault_isr`,
-  `bsp_gpio_set_fault_callback` ile görevlerden sonra kaydedilir); hiçbiri yoksa 2 ms zaman aşımı.
+  `bsp_gpio_set_fault_callback` ile görevlerden sonra kaydedilir); hiçbiri yoksa 2 ms zaman aşımı (PC10 darbesi
+  sürerken 1 ms).
 - Komut kuyruğu: statik, `COMMAND_QUEUE_DEPTH` = 4 eleman `sm_command_t` (`xQueueCreateStatic`, görevlerden önce;
   NULL → `system_halt()`). `system_send_command(cmd)` görev bağlamından çağrılır: kuyruğa yazar (doluysa komut atılır)
-  ve StateMachine'i uyandırır. Her turda bir komut işlenir. Çağıran: Comms görevi (UART CLI); CAN henüz yok.
+  ve StateMachine'i uyandırır. Her turda bir komut işlenir. Çağıran: Comms görevi (CAN `0x200` ve UART CLI).
 - Bu bağlantıyla kart açılınca ilk geçerli veride FET'ler açılır (DSG ön şarjla); ilk deneme yüksüz ya da akım
   sınırlı kaynakla.
 
@@ -79,7 +85,7 @@ NULL dönerse `system_halt()`. `measurement_init()` driver init'leriyle birlikte
   `voltage_valid = false`. 8 gerilim tek kilitte birlikte değişir, okuyan karışık tablo görmez. Okuyan bayat veriyi
   `voltage_valid` / `voltage_time_ms`'ten anlar.
 - `pack_cells_write_voltage_by_id(id, mv, time_ms, valid)`: tek hücre (test, hata ayıklama).
-- `pack_cells_write_est_all(soc, soh)` / `pack_cells_write_est_by_id(id, soc, soh)`: ileride Estimation.
+- `pack_cells_write_est_all(soc, soh)` / `pack_cells_write_est_by_id(id, soc, soh)`: Estimation her 100 ms.
 - Mutex yalnızca kopyalama süresince tutulur, alma ve bırakma aynı fonksiyonda (REQ-SW-007); bekleme en çok 2 ms
   (`PACK_CELLS_LOCK_TIMEOUT_MS`), dolarsa `BMS_ERR_TIMEOUT`. Projede kullanılan tek mutex.
 - Koruma hücre gerilimlerini bu tablodan değil `MB_BQ`'dan alır.
@@ -100,12 +106,13 @@ temizler, `MB_PROT_ADC` ve `MB_PROT_BQ`'yu `xQueuePeek` ile okur ve `supervisor_
 ## Açılış sırası
 
 1. `bsp_iwdg_caused_reset()`
-2. `bsp_uart_init()`, `bsp_adc_init()`, `bsp_flash_init()` (hata olsa da devam), flash hazırsa `storage_init()`,
+2. `bsp_uart_init()`, `bsp_adc_init()`, `bsp_flash_init()` (hata olsa da devam), flash hazırsa `storage_init()` ve son kaydın okunması,
+   `bsp_can_init()` (hatta açılışta katılır),
    `measurement_init()`,
-   `protection_init()`; BQ76952
+   `protection_init()`, `bq_protection_init()`, `statemachine_init(iwdg_reset)` (watchdog resetinden sonra FET'ler ON komutu bekler), `estimation_init()` (son kayıtla, yoksa kayıtsız); BQ76952
    init `measurement_bq_step()` içinde, Afe görevinin ilk turunda
 3. UART'a açılış satırı, IWDG reset nedeni, başarısız init'ler (ad + `bms_status_t` sayısı)
-4. `pack_cells_init()`, dört kuyruğun ve komut kuyruğunun oluşturulması
+4. `pack_cells_init()`, beş ölçüm kuyruğunun ve komut kuyruğunun oluşturulması
 5. Yedi görevin oluşturulması
 6. `bsp_adc_set_callback(adc_isr)`
 7. Zamanlayıcıyı CubeMX'in `osKernelStart()`'ı başlatır

@@ -15,7 +15,7 @@ işini `system/` yapar. Karar vermez (koruma), SoC hesaplamaz (kestirim), CAN'e 
 | Yapı | Kaynak | İçerik |
 |---|---|---|
 | `meas_adc_t` | ADC (`bsp_adc`) | `current_ma`, `pack_n_mv`, `seq`, `time_ms`, `valid` |
-| `meas_bq_t` | BQ76952 | 8 hücre mV, `stack_mv`, `current_ma` (CC2), `passed_charge_mah`, `passed_time_s`, `temp_dc[MEAS_TEMP_INT]` (0) iç, `temp_dc[MEAS_TEMP_TS1]` (1) TS1, `time_ms`, `valid` |
+| `meas_bq_t` | BQ76952 | 8 hücre mV, `stack_mv`, `current_ma` (CC2), `passed_charge_mah`, `passed_time_s`, `temp_dc[MEAS_TEMP_INT]` (0) iç, `temp_dc[MEAS_TEMP_TS1]` (1) TS1, `ntc_dc[]` TS2 ve TS3 (yalnız bilgi, veri yoksa `MEAS_NTC_NONE`), `time_ms`, `valid` |
 
 `pack_n_mv` PA0 bölücüsünün (R26/R27) ölçtüğü PACK_N düğüm gerilimidir, paket gerilimi değildir (FET'ler açıkken ~0 V); paket gerilimi BQ'nun `stack_mv`'sidir.
 
@@ -43,11 +43,11 @@ eski `fail_count` kaldırıldı).
   aşılması (hücre `500–4500 mV`, `|∑hücre − stack| <= 1000 mV`, sıcaklık `-40,0…+100,0 °C`).
 - Yeniden init: BQ hazır değilken açılışta hemen, sonrasında ~500 ms'de bir (`8` tur) `bq76952_init()` denenir;
   hazırken ardışık `16` iletişim hatasında (~`1 s`) `bq_ready = false` yapılarak yeniden init açılır (makullük
-  hatası yeniden init tetiklemez).
+  hatası yeniden init tetiklemez). Başarısız her `bq76952_init()` denemesinden sonra `bq76952_recover()` çağrılır (PC12 ile BQ yeniden başlatma + I2C sıfırlama); deneme aralığı değişmez.
 
 ## BQ'dan her turda okunanlar
 
-8 hücre (`BOARD_AFE_CELL_INPUTS`, tek blok okuma), stack gerilimi, CC2 akımı, passed charge ve süresi, iç sıcaklık, TS1.
+8 hücre (`BOARD_AFE_CELL_INPUTS`, tek blok okuma), stack gerilimi, CC2 akımı, passed charge ve süresi, iç sıcaklık, TS1, sonra sırayla TS2 ya da TS3 (tur başına biri).
 
 ## Yapılmayanlar
 
