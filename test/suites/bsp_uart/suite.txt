@@ -1,0 +1,3 @@
+@hal
+bms/drivers/bsp/bsp_uart.c
+bms/common/byte_queue.c

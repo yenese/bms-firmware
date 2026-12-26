@@ -1,0 +1,3 @@
+# rtos_obj.c, sahte FreeRTOS
+@freertos
+bms/system/rtos_obj.c

@@ -1,0 +1,3 @@
+# pack_cells.c, sahte FreeRTOS
+@freertos
+bms/system/pack_cells.c

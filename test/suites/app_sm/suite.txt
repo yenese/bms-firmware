@@ -1,0 +1,3 @@
+# statemachine.c test_sm_internal.c içinden #include edilir; burada listelenmez
+bms/common/sw_timer.c
+@bsp

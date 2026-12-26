@@ -1,0 +1,2 @@
+@hal
+test/fakes/hal/bsp_flash_host.c

@@ -1,0 +1,6 @@
+bms/app/measurement/measurement.c
+bms/drivers/bq76952/bq76952.c
+bms/drivers/bq76952/bq76952_prot.c
+@hal
+@bsp
+@bq

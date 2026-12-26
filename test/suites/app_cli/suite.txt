@@ -1,0 +1,5 @@
+# app/comms/cli.c, durum ve yuzde hesaplari icin gercek can_msg.c ile
+bms/common/sw_timer.c
+bms/app/comms/can_msg.c
+bms/app/comms/cli.c
+@bsp

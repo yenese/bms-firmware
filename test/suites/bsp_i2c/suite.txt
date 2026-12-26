@@ -1,0 +1,2 @@
+@hal
+bms/drivers/bsp/bsp_i2c.c

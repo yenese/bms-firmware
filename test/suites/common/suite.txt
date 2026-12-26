@@ -1,0 +1,3 @@
+# common katmanı: donanım bağımlılığı yok
+bms/common/sw_timer.c
+bms/common/byte_queue.c

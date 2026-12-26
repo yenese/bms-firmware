@@ -1,0 +1,6 @@
+# BQ76952 sürücüsü, sahte BQ76952 üzerinde
+@hal
+@bsp
+@bq
+bms/drivers/bq76952/bq76952.c
+bms/drivers/bq76952/bq76952_prot.c

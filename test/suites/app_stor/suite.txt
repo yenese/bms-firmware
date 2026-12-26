@@ -1,0 +1,3 @@
+# storage.c gercek, flash sahte
+@bsp
+bms/app/storage/storage.c

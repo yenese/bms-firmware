@@ -1,0 +1,9 @@
+# estimation.c ve uretilen cekirdek gercek; kayit testleri icin storage.c, flash sahte
+@bsp
+bms/app/estimation/estimation.c
+bms/app/estimation/core/bms_karta_giden.c
+bms/app/estimation/core/bms_karta_giden_data.c
+bms/app/estimation/core/bms_kestirim.c
+bms/app/estimation/core/rtGetNaN.c
+bms/app/estimation/core/rt_nonfinite.c
+bms/app/storage/storage.c
