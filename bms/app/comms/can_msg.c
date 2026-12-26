@@ -5,7 +5,7 @@
  * Çok baytlı alanlar little-endian. Akım içeride şarj +, CAN'de deşarj +. Geçersiz ölçümün alanları 0 gönderilir
  * (sıcaklıkta 0 = -40 °C); şartnamede "veri yok" değeri tanımlı değil.
  * Warning_Bitmask'ta bit sırası şartnamede yazmaz, sayılış sırası (OV, UV, OT, OC) b0'dan alındı. Uyarı FET kapatmaz.
- * Şartnamede biti olmayan arızalar 0x101'de görünmez: PROT_ADC_FAULT, PROT_BQ_ALARM, PROT_CHG_TIMEOUT.
+ * Fault_Bitmask'ta b11 ADC_FAULT, b12 BQ_ALARM, b13 CHG_TIMEOUT şartnamede yoktur, bizim eklememizdir; b14-b15 boş.
  * Sıfırlama komutları yalnız bu açılışta SAFE_OFF gelmiş, ardından ENABLE gelmemiş ve üç FET kapalıyken kabul edilir;
  * böylece yinelenen mesaj yeniden başlayan kartı tekrar başlatmaz.
  * CAN_WD_TIMEOUT, en az bir geçerli 0x200 geldikten sonra HOST_TIMEOUT_MS boyunca gelmezse konur; FET'e dokunmaz.
@@ -51,6 +51,9 @@
 #define FLT_SHUNT_OPEN       (1U << 8)
 #define FLT_AFE_LOST         (1U << 9)
 #define FLT_CAN_WD_TIMEOUT   (1U << 10)
+#define FLT_ADC_FAULT        (1U << 11)
+#define FLT_BQ_ALARM         (1U << 12)
+#define FLT_CHG_TIMEOUT      (1U << 13)
 
 #define WARN_OV              (1U << 0)
 #define WARN_UV              (1U << 1)
@@ -190,6 +193,9 @@ static uint16_t get_fault_bits(prot_faults_t faults, bms_time_ms_t now_ms)
     bits |= any_set(faults, PROT_SHUNT_OPEN) ? FLT_SHUNT_OPEN : 0U;
     bits |= any_set(faults, PROT_BQ_FAULT) ? FLT_AFE_LOST : 0U;
     bits |= sw_timer_expired(&host_timer, now_ms, HOST_TIMEOUT_MS) ? FLT_CAN_WD_TIMEOUT : 0U;
+    bits |= any_set(faults, PROT_ADC_FAULT) ? FLT_ADC_FAULT : 0U;
+    bits |= any_set(faults, PROT_BQ_ALARM) ? FLT_BQ_ALARM : 0U;
+    bits |= any_set(faults, PROT_CHG_TIMEOUT) ? FLT_CHG_TIMEOUT : 0U;
 
     return bits;
 }

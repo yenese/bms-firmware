@@ -46,14 +46,9 @@ CAN uyarı bitleri.
 Yazıldı: `bsp_can` (500 kbit/s) ve `app/comms/can_msg` (`0x100`–`0x104`, `0x200`, acil `0x101`, bus-off kurtarma),
 `docs/BMS_8S1P_Avionics.dbc`. Mesaj alanı değişirse `.dbc` de değişir. Kalan:
 
-- `0x101 Warning_Bitmask`: b0 OV, b1 UV, b2 OT, b3 OC. Bit sırası şartnamede yok, bizim seçimimiz; ana bilgisayar tarafıyla
-  onaylanmalı. Şarj akımı uyarısı 10 A: şartnamenin 17 A'i bizim kesme eşiğimizin (10,5 A) üstünde kalıyor.
+- Şarj akımı uyarısı 10 A: şartnamenin 17 A'i bizim kesme eşiğimizin (10,5 A) üstünde kalıyor.
 - `RESET_HW_LATCH` uygulanıyor, donanım onayı #3'te. 3 deneme sınırı reset'e kadar kalıcı (bizim yorumumuz).
 - NTC2 ve NTC3 yalnız bilgi olarak gidiyor, korumada kullanılmıyor: #18.
-- `PROT_ADC_FAULT`, `PROT_BQ_ALARM`, `PROT_CHG_TIMEOUT` için şartnamede bit yok: FET'ler kapanır, durum FAULT olabilir ama
-  `0x101`'de sebep görünmez. b11–b15 boş; şartname sahibiyle kararlaştırılmalı.
-- `CAN_WD_TIMEOUT` süresi 3 s (şartname §4.1). Şu an yalnız bit; ana bilgisayar susunca FET'ler kapansın mı?
-- Aynı `ENABLE` komutu tekrar tekrar gelirse kilitli arıza her seferinde yeniden açılıyor; önlem kararı bekliyor.
 - İzole transceiver: BOM ADM3055E, şartname ADM3053 diyor (#32).
 
 ### Kestirim SoC/SoH (ekip arkadaşı) — REQ-EST
@@ -95,6 +90,7 @@ dengeleme #42, CLI'de gösterim.
 | Deşarj aşırı akımı | 55 A 2 s / 85 A 5 s | I²t (50 A üstü, 75 000 A²s) + 100 A anlık | K-15, K-26 |
 | Ek korumalar | — | Şarj zaman aşımı 90 dk, ADC ve BQ sensör arızası | K-15, K-28 |
 | ADC filtresi | 16×/64× ortalama | 16 örnek, yalnız yavaş yol; anlık kesme ham (#24) | K-29 |
+| `0x101` arıza bitleri | b0–b10 | b11 `ADC_FAULT`, b12 `BQ_ALARM`, b13 `CHG_TIMEOUT` eklendi | K-32 |
 
 ## 6. Kapananlar
 
@@ -126,3 +122,4 @@ dengeleme #42, CLI'de gösterim.
 | 22 | Bloklayan I²C, hat kilidi kurtarma | 2026-12-20: hat kilitlenirse FET'ler 1 s sonra BQ_FAULT ile kapanır, BQ PC12 ile yeniden başlatılır ve I²C birimi sıfırlanır; gerçek süre kart testi #37'de ölçülecek. K-28 |
 | 25 | PC11 `BQ_ALERT` kesmesi ve PC12 kurtarma darbesi (10 ms) | 2026-12-20: PC11 daha önce yazıldı, PC12 şimdi yazıldı (`bsp_bq_reset_pulse`). K-28 |
 | 7 | Kalıcı arızada sonsuz reset döngüsü | 2026-12-20: ayrı güvenli mod ya da reset sayacı yok; watchdog reseti sonrası iki yön ON komutu bekler (`statemachine_init(true)`). K-28 |
+| — | CAN ana bilgisayar kararları (`0x101` eksik arıza bitleri, `CAN_WD_TIMEOUT` davranışı, `Warning_Bitmask` bit sırası, tekrarlanan `ENABLE`) | 2026-12-26: `0x101` b11–b13 eklendi; `CAN_WD_TIMEOUT` yalnız bit, FET'e dokunmaz; bit sırası b0 OV, b1 UV, b2 OT, b3 OC kesinleşti. K-32; tekrarlanan `ENABLE`: kartta önlem yok, ana bilgisayar ENABLE'ı yalnız butonla bir kez gönderir (`docs/ANA_BILGISAYAR_NOTLARI.md`) |

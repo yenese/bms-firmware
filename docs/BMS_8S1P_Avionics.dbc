@@ -30,6 +30,9 @@ BO_ 257 BMS_FAULTS: 8 BMS
  SG_ SHUNT_OPEN_DIFF : 8|1@1+ (1,0) [0|1] "" HOST
  SG_ AFE_I2C_LOST : 9|1@1+ (1,0) [0|1] "" HOST
  SG_ CAN_WD_TIMEOUT : 10|1@1+ (1,0) [0|1] "" HOST
+ SG_ ADC_FAULT : 11|1@1+ (1,0) [0|1] "" HOST
+ SG_ BQ_ALARM : 12|1@1+ (1,0) [0|1] "" HOST
+ SG_ CHG_TIMEOUT : 13|1@1+ (1,0) [0|1] "" HOST
  SG_ WARN_OV : 16|1@1+ (1,0) [0|1] "" HOST
  SG_ WARN_UV : 17|1@1+ (1,0) [0|1] "" HOST
  SG_ WARN_OT : 18|1@1+ (1,0) [0|1] "" HOST
@@ -74,6 +77,9 @@ CM_ SG_ 257 WARN_OC "Warning_Bitmask bit 3: desarj >= 50 A ya da sarj >= 10 A.";
 CM_ SG_ 257 I_INA240 "Desarj +. Harici R_SH1; sarj akimini gormez, sarjda 0.";
 CM_ SG_ 257 Latch_Reset_Count "Acilistan beri Katman 2 mandalini silme denemesi, en cok 3.";
 CM_ SG_ 257 CAN_WD_TIMEOUT "Gecerli HOST_COMMAND 3 s gelmedi. Yalniz bilgi, FET kapatmaz.";
+CM_ SG_ 257 ADC_FAULT "ADC verisi 100 ms boyunca gecersiz.";
+CM_ SG_ 257 BQ_ALARM "BQ76952 kalici ariza ya da ayri biti olmayan koruma bayragi.";
+CM_ SG_ 257 CHG_TIMEOUT "Sarj 90 dk yi asti.";
 CM_ SG_ 260 NTC1 "Gecersiz olcumde ham deger 0, yani -40 degC.";
 CM_ SG_ 260 NTC2 "TS2, yalniz bilgi. -40 degC: takili degil ya da aralik disi.";
 CM_ SG_ 260 NTC3 "TS3, yalniz bilgi. -40 degC: takili degil ya da aralik disi.";
