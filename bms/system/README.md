@@ -120,7 +120,8 @@ temizler (Estimation da 100 ms periyotlu, IWDG süresi ~500 ms), `MB_PROT_ADC` v
 3. UART'a açılış satırı, IWDG reset nedeni, 20 s bekleme yapılacaksa bunu bildiren satır, başarısız init'ler (ad + `bms_status_t` sayısı)
 4. `pack_cells_init()`, altı tek elemanlı kuyruğun, komut ve arıza kuyruklarının oluşturulması
 5. Yedi görevin oluşturulması
-6. `bsp_adc_set_callback(adc_isr)`
+6. `bsp_adc_set_callback(adc_isr)`, PC6, PC11 ve CAN kesme fonksiyonları, `bsp_gpio_set_delay_function(wait_ms)`
+   (BQ yeniden başlatma darbesinde Afe görevi uyur; zamanlayıcı çalışmıyorsa `HAL_Delay`)
 7. Zamanlayıcıyı CubeMX'in `osKernelStart()`'ı başlatır
 
 Bütün UART ve driver init işleri ilk FreeRTOS çağrısından önce yapılır.

@@ -36,6 +36,8 @@
  * kuyruğa gönderir, aynı kutuları ve MB_EST'i okuyup can_msg_step'i çağırır. 100 ms'de bir cli_step'i çağırır;
  * COMMS_DEBUG_CLI 0 ise komut satırı çalışmaz. Flash hazırsa açılışta storage_init çağrılır.
  * PC6 (Katman 2 FAULT) yükselen kenarında fault_isr StateMachine'i ve Comms'u uyandırır.
+ * bsp_gpio'ya bekleme fonksiyonu olarak wait_ms verilir: zamanlayıcı çalışıyorsa görev uyur (en az istenen süre
+ * olsun diye bir tik fazla), çalışmıyorsa HAL_Delay kullanılır.
  */
 
 #include <stdbool.h>
@@ -657,6 +659,18 @@ static void alert_isr(void)
     portYIELD_FROM_ISR(woken);
 }
 
+static void wait_ms(uint32_t ms)
+{
+    if (xTaskGetSchedulerState() == taskSCHEDULER_RUNNING)
+    {
+        vTaskDelay(pdMS_TO_TICKS(ms) + 1U);
+    }
+    else
+    {
+        HAL_Delay(ms);
+    }
+}
+
 static void report_init_error(const char *name, bms_status_t status)
 {
     char msg[MSG_LEN];
@@ -765,6 +779,7 @@ void system_start(void)
     bsp_gpio_set_fault_callback(fault_isr);
     bsp_gpio_set_alert_callback(alert_isr);
     bsp_can_set_rx_callback(can_isr);
+    bsp_gpio_set_delay_function(wait_ms);
 }
 
 void system_halt(void)

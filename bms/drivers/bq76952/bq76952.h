@@ -4,7 +4,8 @@
  *
  * Gerilimler mV, akım mA (şarj +), sıcaklık 0,1 °C. Hücre girişi 1..16; blok okumada
  * okunacak girişler çağıranın verdiği listeyle seçilir.
- * bq76952_recover() BQ'yu PC12 darbesiyle yeniden başlatır ve I2C birimini sıfırlar (10 ms bloklar);
+ * bq76952_recover() BQ'yu PC12 darbesiyle yeniden başlatır ve I2C birimini sıfırlar. Darbe 10 ms sürer:
+ * zamanlayıcı çalışırken çağıran görev uyur ve düşük öncelikli görevler çalışır;
  * ardından bq76952_init() çağrılmalıdır. Geçerli i2c alanı için init en az bir kez çağrılmış olmalıdır.
  */
 

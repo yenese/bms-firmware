@@ -7,7 +7,8 @@
  * bsp_latch_reset_on() PC10'u HIGH yapar: Katman 2 mandalı silinir ama HIGH kaldıkça 102 A donanım koruması
  * çalışmaz; kısa darbe dışında kullanılmaz, süreyi çağıran tutar.
  * bsp_bq_reset_pulse() PC12'yi 10 ms HIGH tutup LOW yapar (BQ76952 yeniden başlar); 1 s'den uzun HIGH BQ'yu
- * tamamen kapatır. Fonksiyon 10 ms bloklar, yalnız görevden çağrılır.
+ * tamamen kapatır. Fonksiyon 10 ms sürmeden dönmez, yalnız görevden çağrılır. Bekleme
+ * bsp_gpio_set_delay_function ile verilen fonksiyonla, verilmemişse (ya da NULL ise) HAL_Delay ile yapılır.
  * bsp_gpio_set_fault_callback ile kaydedilen fonksiyon PC6 yükselen kenarında,
  * bsp_gpio_set_alert_callback ile kaydedilen fonksiyon PC11 düşen kenarında kesmede çağrılır
  * (NULL ile kaldırılır); FET'e burada dokunulmaz, yalnız bildirim yapılır.
@@ -61,5 +62,6 @@ void bsp_bq_reset_pulse(void);
 
 void bsp_gpio_set_fault_callback(void (*cb)(void));
 void bsp_gpio_set_alert_callback(void (*cb)(void));
+void bsp_gpio_set_delay_function(void (*delay_ms)(uint32_t ms));
 
 #endif /* BSP_GPIO_H */

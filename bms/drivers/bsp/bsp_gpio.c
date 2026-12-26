@@ -42,6 +42,7 @@ static const pin_map_t bq_rst_map = { BQ_RST_PORT, BQ_RST_PIN };
 
 static void (*volatile fault_cb)(void);
 static void (*volatile alert_cb)(void);
+static void (*delay_function)(uint32_t ms);
 
 static void write_pin(const pin_map_t *map, bool on)
 {
@@ -128,7 +129,14 @@ void bsp_latch_reset_off(void)
 void bsp_bq_reset_pulse(void)
 {
     write_pin(&bq_rst_map, true);
-    HAL_Delay(BQ_RST_PULSE_MS);
+    if (delay_function != NULL)
+    {
+        delay_function(BQ_RST_PULSE_MS);
+    }
+    else
+    {
+        HAL_Delay(BQ_RST_PULSE_MS);
+    }
     write_pin(&bq_rst_map, false);
 }
 
@@ -140,6 +148,11 @@ void bsp_gpio_set_fault_callback(void (*cb)(void))
 void bsp_gpio_set_alert_callback(void (*cb)(void))
 {
     alert_cb = cb;
+}
+
+void bsp_gpio_set_delay_function(void (*delay_ms)(uint32_t ms))
+{
+    delay_function = delay_ms;
 }
 
 void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
