@@ -24,7 +24,6 @@
 #define ID_CELLS_1_4         0x102U
 #define ID_CELLS_5_8         0x103U
 #define ID_TEMP_DIAG         0x104U
-#define ID_HOST_COMMAND      0x200U
 
 #define HOST_KEY             0xA5U
 #define HOST_COMMAND_DLC_MIN 2U
@@ -63,17 +62,6 @@
 #define EST_STALE_MS         500U       /* kestirim bu süre yenilenmezse SoC ve SoH 0 gönderilir */
 #define HOST_TIMEOUT_MS      3000U      /* 1 Hz heartbeat'in üç turu; şartnamede süre yok */
 #define RECOVER_PERIOD_MS    100U
-
-typedef enum
-{
-    STATE_INIT   = 0,
-    STATE_IDLE   = 1,
-    STATE_PRECHG = 2,
-    STATE_DSG    = 3,
-    STATE_CHG    = 4,
-    STATE_BOTH   = 5,
-    STATE_FAULT  = 6
-} can_state_t;
 
 typedef enum
 {
@@ -146,7 +134,7 @@ static void put_current(uint8_t *data, bms_ma_t current_ma, int32_t ma_per_lsb)
     put_u16(data, (uint16_t)(int16_t)value);
 }
 
-static uint8_t to_percent(float ratio)
+uint8_t can_msg_to_percent(float ratio)
 {
     uint8_t percent = 0U;
 
@@ -200,7 +188,7 @@ static uint16_t get_fault_bits(prot_faults_t faults, bms_time_ms_t now_ms)
     return bits;
 }
 
-static void get_cell_range(const meas_bq_t *bq, bms_cell_mv_t *max_mv, bms_cell_mv_t *min_mv)
+void can_msg_get_cell_range(const meas_bq_t *bq, bms_cell_mv_t *max_mv, bms_cell_mv_t *min_mv)
 {
     uint32_t i;
 
@@ -228,7 +216,7 @@ static uint16_t get_warning_bits(const meas_bq_t *bq)
 
     if (bq->valid)
     {
-        get_cell_range(bq, &max_mv, &min_mv);
+        can_msg_get_cell_range(bq, &max_mv, &min_mv);
 
         bits |= (max_mv >= LIM_WARN_CELL_OV_MV) ? WARN_OV : 0U;
         bits |= (min_mv <= LIM_WARN_CELL_UV_MV) ? WARN_UV : 0U;
@@ -239,7 +227,7 @@ static uint16_t get_warning_bits(const meas_bq_t *bq)
 }
 
 /* FET açıksa durum FET'lerden gelir: tek yönü kapatan arızada öbür yön çalışır, arıza 0x101'den okunur. */
-static can_state_t get_state(prot_faults_t faults)
+can_state_t can_msg_get_state(prot_faults_t faults)
 {
     bool dsg_on = bsp_fet_is_on(FET_DSG);
     bool chg_on = bsp_fet_is_on(FET_CHG);
@@ -276,15 +264,20 @@ static can_state_t get_state(prot_faults_t faults)
     return state;
 }
 
+bool can_msg_est_fresh(const est_out_t *est, bms_time_ms_t now_ms)
+{
+    return (est != NULL) && (est->time_ms != 0U) && ((now_ms - est->time_ms) <= EST_STALE_MS);
+}
+
 static void pack_status(const msg_data_t *in, uint8_t *data)
 {
-    bool est_ok = (in->est->time_ms != 0U) && ((in->now_ms - in->est->time_ms) <= EST_STALE_MS);
+    bool est_ok = can_msg_est_fresh(in->est, in->now_ms);
 
     data[0] = in->state;
     put_u16(&data[1], in->bq->stack_mv);
     put_current(&data[3], in->bq->current_ma, PACK_CURRENT_MA_LSB);
-    data[5] = est_ok ? to_percent(in->est->soc) : 0U;
-    data[6] = est_ok ? to_percent(in->est->soh) : 0U;
+    data[5] = est_ok ? can_msg_to_percent(in->est->soc) : 0U;
+    data[6] = est_ok ? can_msg_to_percent(in->est->soh) : 0U;
     data[7] = (uint8_t)((bsp_fet_is_on(FET_DSG) ? 0x01U : 0U) |
                         (bsp_fet_is_on(FET_CHG) ? 0x02U : 0U) |
                         (bsp_fet_is_on(FET_PRECHG) ? 0x04U : 0U) |
@@ -298,7 +291,7 @@ static void pack_faults(const msg_data_t *in, uint8_t *data)
 
     put_u16(&data[0], in->fault_bits);
     put_u16(&data[2], get_warning_bits(in->bq));
-    put_current(&data[4], in->adc->current_ma, INA_CURRENT_MA_LSB);
+    put_current(&data[4], in->adc->current_avg_ma, INA_CURRENT_MA_LSB);
     data[6] = (pack_n > UINT8_MAX) ? UINT8_MAX : (uint8_t)pack_n;
     data[7] = statemachine_latch_reset_count();
 }
@@ -329,7 +322,7 @@ static void pack_temp_diag(const msg_data_t *in, uint8_t *data)
     bms_cell_mv_t max_mv;
     bms_cell_mv_t min_mv;
 
-    get_cell_range(bq, &max_mv, &min_mv);
+    can_msg_get_cell_range(bq, &max_mv, &min_mv);
 
     if (bq->valid)
     {
@@ -409,7 +402,7 @@ void can_msg_step(const meas_adc_t *adc, const meas_bq_t *bq, const est_out_t *e
     in.bq = bq;
     in.est = est;
     in.fault_bits = get_fault_bits(faults, now_ms);
-    in.state = (uint8_t)get_state(faults);
+    in.state = (uint8_t)can_msg_get_state(faults);
     in.now_ms = now_ms;
 
     recover_step(now_ms);
@@ -449,6 +442,16 @@ void can_msg_step(const meas_adc_t *adc, const meas_bq_t *bq, const est_out_t *e
                 /* ek işlem yok */
             }
         }
+    }
+}
+
+void can_msg_send_all(void)
+{
+    uint32_t i;
+
+    for (i = 0U; i < MSG_COUNT; i++)
+    {
+        messages[i].pending = true;
     }
 }
 
@@ -504,7 +507,7 @@ bool can_msg_read_command(bms_time_ms_t now_ms, sm_command_t *command)
 
     while ((*command == CMD_NONE) && (bsp_can_read(&frame, 1U) == 1U))
     {
-        if ((frame.id == ID_HOST_COMMAND) && (frame.dlc >= HOST_COMMAND_DLC_MIN) && (frame.data[1] == HOST_KEY))
+        if ((frame.id == CAN_MSG_HOST_ID) && (frame.dlc >= HOST_COMMAND_DLC_MIN) && (frame.data[1] == HOST_KEY))
         {
             sw_timer_start(&host_timer, now_ms);
             *command = run_host_command(frame.data[0]);

@@ -14,13 +14,15 @@
 
 #include "cli.h"
 #include "balancing.h"
+#include "can_msg.h"
+#include "bms_limits.h"
 #include "bsp_gpio.h"
 #include "bsp_pwm.h"
 #include "bsp_uart.h"
 #include "sw_timer.h"
 
 #define CLI_LINE_SIZE           32U
-#define CLI_TEXT_SIZE           160U
+#define CLI_TEXT_SIZE           192U
 #define CLI_READ_MAX            256U
 #define CLI_DELETE_CHAR         0x7FU
 #define CLI_TELEMETRY_PERIOD_MS 1000U
@@ -32,19 +34,41 @@ static bool       telemetry_enabled = true;
 static sw_timer_t telemetry_timer;
 static char       tx_text[CLI_TEXT_SIZE];
 
-static void print_status(const meas_adc_t *adc, const meas_bq_t *bq, prot_faults_t faults, bms_time_ms_t now_ms)
+static const char *const state_names[] =
 {
+    [STATE_INIT]   = "INIT",
+    [STATE_IDLE]   = "IDLE",
+    [STATE_PRECHG] = "PRECHG",
+    [STATE_DSG]    = "DSG",
+    [STATE_CHG]    = "CHG",
+    [STATE_BOTH]   = "BOTH",
+    [STATE_FAULT]  = "FAULT"
+};
+
+static void print_status(const meas_adc_t *adc, const meas_bq_t *bq, const est_out_t *est, prot_faults_t faults,
+                         bms_time_ms_t now_ms)
+{
+    char soc_text[8] = "yok";
+
+    if (can_msg_est_fresh(est, now_ms))
+    {
+        (void)snprintf(soc_text, sizeof(soc_text), "%u%%", (unsigned int)can_msg_to_percent(est->soc));
+    }
+
     (void)snprintf(tx_text, sizeof(tx_text),
-                   "t=%lu chg=%u dsg=%u pre=%u bal=%u Vbq=%u I_AFE=%ld I_SH=%ld packn=%u "
+                   "t=%lu state=%s soc=%s chg=%u dsg=%u pre=%u bal=%u bal_to=%u Vbq=%u I_AFE=%ld I_SH=%ld packn=%u "
                    "flt=0x%08lX L2=%u adc=%u bq=%u\r\n",
                    (unsigned long)now_ms,
+                   state_names[can_msg_get_state(faults)],
+                   soc_text,
                    (unsigned int)bsp_fet_is_on(FET_CHG),
                    (unsigned int)bsp_fet_is_on(FET_DSG),
                    (unsigned int)bsp_fet_is_on(FET_PRECHG),
                    (unsigned int)bsp_pwm_is_on(),
+                   (unsigned int)balancing_is_timed_out(),
                    (unsigned int)bq->stack_mv,
                    (long)bq->current_ma,
-                   (long)adc->current_ma,
+                   (long)adc->current_avg_ma,
                    (unsigned int)adc->pack_n_mv,
                    (unsigned long)faults,
                    (unsigned int)bsp_pin_read(PIN_L2_FAULT),
@@ -53,10 +77,34 @@ static void print_status(const meas_adc_t *adc, const meas_bq_t *bq, prot_faults
     (void)bsp_uart_write_str(tx_text);
 }
 
+static void print_temp(const char *name, bool valid, bms_deci_degc_t value_dc)
+{
+    const char *sign = "";
+    int32_t temp_dc = value_dc;
+
+    if (!valid)
+    {
+        (void)snprintf(tx_text, sizeof(tx_text), "%s=yok ", name);
+    }
+    else
+    {
+        if (temp_dc < 0)
+        {
+            sign = "-";
+            temp_dc = -temp_dc;
+        }
+        (void)snprintf(tx_text, sizeof(tx_text), "%s=%s%ld.%ld ", name, sign,
+                       (long)(temp_dc / 10), (long)(temp_dc % 10));
+    }
+    (void)bsp_uart_write_str(tx_text);
+}
+
 static void print_cells(const meas_bq_t *bq)
 {
-    const char *sign;
-    int32_t temp_dc;
+    bms_cell_mv_t max_mv;
+    bms_cell_mv_t min_mv;
+    bms_deci_degc_t ntc2_dc = bq->ntc_dc[MEAS_NTC_TS2];
+    bms_deci_degc_t ntc3_dc = bq->ntc_dc[MEAS_NTC_TS3];
     uint32_t i;
 
     for (i = 0U; i < MEAS_CELL_COUNT; i++)
@@ -65,24 +113,54 @@ static void print_cells(const meas_bq_t *bq)
         (void)bsp_uart_write_str(tx_text);
     }
 
-    for (i = 0U; i < MEAS_TEMP_COUNT; i++)
+    if (bq->valid)
     {
-        temp_dc = bq->temp_dc[i];
-        sign = "";
-        if (temp_dc < 0)
-        {
-            sign = "-";
-            temp_dc = -temp_dc;
-        }
-        (void)snprintf(tx_text, sizeof(tx_text), "%s=%s%ld.%ld ", (i == MEAS_TEMP_TS1) ? "TS1" : "Tkart", sign,
-                       (long)(temp_dc / 10), (long)(temp_dc % 10));
+        can_msg_get_cell_range(bq, &max_mv, &min_mv);
+        (void)snprintf(tx_text, sizeof(tx_text), "dV=%u ", (unsigned int)(max_mv - min_mv));
         (void)bsp_uart_write_str(tx_text);
     }
+    else
+    {
+        (void)bsp_uart_write_str("dV=yok ");
+    }
+
+    print_temp("NTC1", bq->valid, bq->temp_dc[MEAS_TEMP_TS1]);
+    print_temp("NTC2", bq->valid && (ntc2_dc != MEAS_NTC_NONE), ntc2_dc);
+    print_temp("NTC3", bq->valid && (ntc3_dc != MEAS_NTC_NONE), ntc3_dc);
+    print_temp("Tkart", bq->valid, bq->temp_dc[MEAS_TEMP_INT]);
 
     (void)bsp_uart_write_str("\r\n");
 }
 
-static sm_command_t run_line(const meas_adc_t *adc, const meas_bq_t *bq, prot_faults_t faults, bms_time_ms_t now_ms)
+static void print_log(const storage_log_t *log)
+{
+    uint32_t cycles_x100 = (uint32_t)(((uint64_t)log->discharged_mah * 100U) / LIM_CELL_CAPACITY_MAH);
+    uint32_t stored = (log->fault_total < LIM_LOG_FAULT_COUNT) ? log->fault_total : LIM_LOG_FAULT_COUNT;
+    const storage_fault_t *fault;
+    uint32_t i;
+
+    (void)snprintf(tx_text, sizeof(tx_text), "acilis=%lu desarj=%lu mAh dongu=%lu.%02lu ariza=%lu\r\n",
+                   (unsigned long)log->boot_count,
+                   (unsigned long)log->discharged_mah,
+                   (unsigned long)(cycles_x100 / 100U),
+                   (unsigned long)(cycles_x100 % 100U),
+                   (unsigned long)log->fault_total);
+    (void)bsp_uart_write_str(tx_text);
+
+    for (i = 0U; i < stored; i++)
+    {
+        fault = &log->faults[(log->fault_total - 1U - i) % LIM_LOG_FAULT_COUNT];
+        (void)snprintf(tx_text, sizeof(tx_text), "#%lu acilis=%lu t=%lu ms flt=0x%08lX\r\n",
+                       (unsigned long)(log->fault_total - i),
+                       (unsigned long)fault->boot_count,
+                       (unsigned long)fault->uptime_ms,
+                       (unsigned long)fault->mask);
+        (void)bsp_uart_write_str(tx_text);
+    }
+}
+
+static sm_command_t run_line(const meas_adc_t *adc, const meas_bq_t *bq, const est_out_t *est, prot_faults_t faults,
+                             const storage_log_t *log, bms_time_ms_t now_ms)
 {
     sm_command_t command = CMD_NONE;
     const char *reply = "ok\r\n";
@@ -95,7 +173,7 @@ static sm_command_t run_line(const meas_adc_t *adc, const meas_bq_t *bq, prot_fa
     {
         command = CMD_CHG_OFF;
     }
-    else if (strcmp(line, "dsg 1") == 0)
+    else if ((strcmp(line, "dsg 1") == 0) || (strcmp(line, "prechg") == 0))
     {
         command = CMD_DSG_ON;
     }
@@ -121,7 +199,7 @@ static sm_command_t run_line(const meas_adc_t *adc, const meas_bq_t *bq, prot_fa
     }
     else if (strcmp(line, "status") == 0)
     {
-        print_status(adc, bq, faults, now_ms);
+        print_status(adc, bq, est, faults, now_ms);
         reply = NULL;
     }
     else if (strcmp(line, "cells") == 0)
@@ -129,9 +207,33 @@ static sm_command_t run_line(const meas_adc_t *adc, const meas_bq_t *bq, prot_fa
         print_cells(bq);
         reply = NULL;
     }
+    else if (strcmp(line, "log") == 0)
+    {
+        print_log(log);
+        reply = NULL;
+    }
+    else if (strcmp(line, "est_reset") == 0)
+    {
+        if (bsp_fet_is_on(FET_CHG) || bsp_fet_is_on(FET_DSG) || bsp_fet_is_on(FET_PRECHG))
+        {
+            reply = "reddedildi: FET acik\r\n";
+        }
+        else
+        {
+            estimation_request_reset();
+        }
+    }
+    else if (strcmp(line, "latch_rst") == 0)
+    {
+        command = CMD_LATCH_RESET;
+    }
+    else if (strcmp(line, "can_tx") == 0)
+    {
+        can_msg_send_all();
+    }
     else if (strcmp(line, "help") == 0)
     {
-        reply = "help status cells chg 1|0 dsg 1|0 bal 1|0 tel 1|0\r\n";
+        reply = "help status cells log chg 1|0 dsg 1|0 prechg bal 1|0 tel 1|0 latch_rst can_tx est_reset\r\n";
     }
     else
     {
@@ -146,14 +248,15 @@ static sm_command_t run_line(const meas_adc_t *adc, const meas_bq_t *bq, prot_fa
     return command;
 }
 
-sm_command_t cli_step(const meas_adc_t *adc, const meas_bq_t *bq, prot_faults_t faults, bms_time_ms_t now_ms)
+sm_command_t cli_step(const meas_adc_t *adc, const meas_bq_t *bq, const est_out_t *est, prot_faults_t faults,
+                      const storage_log_t *log, bms_time_ms_t now_ms)
 {
     sm_command_t command = CMD_NONE;
     bool line_ready = false;
     uint8_t byte;
     uint32_t i;
 
-    if ((adc == NULL) || (bq == NULL))
+    if ((adc == NULL) || (bq == NULL) || (est == NULL) || (log == NULL))
     {
         return CMD_NONE;
     }
@@ -199,7 +302,7 @@ sm_command_t cli_step(const meas_adc_t *adc, const meas_bq_t *bq, prot_faults_t 
         else
         {
             line[line_length] = '\0';
-            command = run_line(adc, bq, faults, now_ms);
+            command = run_line(adc, bq, est, faults, log, now_ms);
         }
 
         line_length = 0U;
@@ -211,7 +314,7 @@ sm_command_t cli_step(const meas_adc_t *adc, const meas_bq_t *bq, prot_faults_t 
         if (!telemetry_timer.active || sw_timer_expired(&telemetry_timer, now_ms, CLI_TELEMETRY_PERIOD_MS))
         {
             sw_timer_start(&telemetry_timer, now_ms);
-            print_status(adc, bq, faults, now_ms);
+            print_status(adc, bq, est, faults, now_ms);
         }
     }
 

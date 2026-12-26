@@ -6,6 +6,8 @@
  * (IWDG HAL_IWDG_Init'in ilk adımında başlamış olur).
  */
 
+#include <stddef.h>
+
 #include "bsp_iwdg.h"
 #include "board.h"
 
@@ -48,10 +50,15 @@ bms_status_t bsp_iwdg_feed(void)
     return status;
 }
 
-bool bsp_iwdg_caused_reset(void)
+void bsp_iwdg_read_reset_cause(bool *by_watchdog, bool *by_power_loss)
 {
-    bool caused = (__HAL_RCC_GET_FLAG(RCC_FLAG_IWDGRST) != 0U);
-
+    if (by_watchdog != NULL)
+    {
+        *by_watchdog = (__HAL_RCC_GET_FLAG(RCC_FLAG_IWDGRST) != 0U);
+    }
+    if (by_power_loss != NULL)
+    {
+        *by_power_loss = (__HAL_RCC_GET_FLAG(RCC_FLAG_BORRST) != 0U);
+    }
     __HAL_RCC_CLEAR_RESET_FLAGS();
-    return caused;
 }

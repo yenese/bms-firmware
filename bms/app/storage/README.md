@@ -1,7 +1,7 @@
 # storage — Kalıcı kayıt
 
-İç flash bank 2 üzerinde "en son kayıt" deposu (`storage.h/.c`). Kaydın içeriğini bilmez. Şu an tek
-kaydı kestirim yazar (352 bayt).
+İç flash bank 2 üzerinde "en son kayıt" deposu (`storage.h/.c`) ve tek kalıcı kaydın biçimi (`storage_image_t`,
+468 bayt). `storage_read/write` içeriği bilmez.
 
 ## Arayüz
 
@@ -11,9 +11,34 @@ kaydı kestirim yazar (352 bayt).
 | `storage_write(data, len)` | 1–500 bayt yazar, geri okuyup karşılaştırır (uyuşmazsa `BMS_ERR_CRC`) |
 | `storage_read(data, len)` | Son kaydı verir; `len` kaydın uzunluğuna eşit olmalı |
 
+| `storage_image_load(image)` | Son kalıcı kaydı okur; eski 352 baytlık kaydı da kabul eder, yoksa `image` sıfırlanır |
+| `storage_log_add_fault(log, mask, uptime_ms)` | Arızayı 8'lik halkaya yazar |
+| `storage_log_count_discharge(total_mah, rest_ma_ms, current_ma, dt_ms)` | Deşarj akımını toplama ekler |
+
 `storage_write` yalnız Storage görevinden çağrılır (kilit yok). Kayıtlar yığında değil statik alanda tutulur (2 x 512 bayt).
 
-## Kayıt biçimi
+## Kalıcı kayıt (`storage_image_t`)
+
+| Alan | Bayt | İçerik |
+|---|---|---|
+| `version` | 4 | `STORAGE_IMAGE_VERSION` = 1 |
+| `est_len` | 4 | Kestirim bloğu uzunluğu: 0 (henüz yok) ya da 352 |
+| `log.boot_count` | 4 | Açılış sayacı; her açılışta artar ve yazılır |
+| `log.discharged_mah` | 4 | Toplam deşarj, BQ akımından (kart tüketimi dahil değil). Döngü = bu / 2500. CLI `est_reset` sıfırlar |
+| `log.fault_total` | 4 | Şimdiye kadarki arıza kaydı sayısı; en yenisi `(fault_total - 1) % 8` |
+| `log.faults[8]` | 96 | Koruma maskesi, açılış no, açılıştan beri ms |
+| `est` | 352 | `estimation_save` çıktısı, opak (kendi sürümü ve CRC'si var) |
+
+Eski biçim (yalnız 352 bayt kestirim) uzunluğundan tanınır: kestirim bloğu alınır, sayaçlar 0 başlar; ilk yazımda yeni
+biçime geçilir. Eski firmware'e geri dönülürse yeni kaydı uzunluğundan reddeder ve kestirim kayıtsız başlar.
+
+Yazım (Storage görevi): yeni kestirim kaydı gelince hemen; yalnız günlük değiştiyse (açılış, yeni arıza biti) en çok
+`LIM_LOG_WRITE_MIN_MS` (5 s) aralıkla, başarısız yazım aynı aralıkla yinelenir. Henüz yazılmamış arızalar reset'te
+kaybolur.
+
+İlgili gereksinimler: REQ-COM-005, REQ-COM-006.
+
+## Flash kayıt biçimi
 
 512 bayt: `seq` (u32), `len` (u16), `reserved` (u16, 0), `data` (500 bayt, kalanı 0), `crc` (u32). CRC ilk 508 baytın
 CRC-32'sidir (yansımalı 0xEDB88320, init ve xorout 0xFFFFFFFF).

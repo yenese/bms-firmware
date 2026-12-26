@@ -6,7 +6,9 @@
  * değiştirilmez; parametreler bms_param_varsayilan()'dan gelir, yalnızca Ts bu modülün periyodundan
  * yazılır. Akım kaynağı BQ76952 CC2'dir (iki yönü görür; ADC/INA240 yolu şarjı göremez). Geçersiz ya
  * da EST_MAX_AGE_MS'den eski örnekte çekirdeğe NaN verilir: çekirdek son geçerli akımla saymayı
- * sürdürür, gerilimi kullanmaz. Akım yolu ancak üç FET de en az EST_OPEN_SETTLE_MS kapalıysa ve
+ * sürdürür, gerilimi kullanmaz. Balans saati çalışırken ölçülmüş örnekte
+ * (measured_while_balancing) yalnız hücre gerilimleri NaN verilir: çekirdek gerilim düzeltmesi yapmaz, akımı sayar;
+ * bu örnek geçerli sayılır ve EST_F_MEAS_INVALID silinir. Akım yolu ancak üç FET de en az EST_OPEN_SETTLE_MS kapalıysa ve
  * ölçülen akım EST_OPEN_MAX_MA'den küçükse "açık" sayılır (bayat örnek ya da kısa devre FET ofset
  * kalibrasyonunu bozmasın). Kartın kendi akımı BQ şöntünden (R_SH2) geçmez: GND, yıldız noktasından
  * doğrudan BAT_N_PWR'a bağlıdır. Bu yüzden ölçülen akıma EST_STANDBY_MA eklenir. Çekirdek anahtar_acik
@@ -51,6 +53,7 @@ static uint32_t open_ms;
 static uint16_t fail_count;
 static sw_timer_t save_timer;
 static float saved_soc;
+static volatile bool reset_requested;
 
 static void count_fail(uint16_t *count)
 {
@@ -120,7 +123,7 @@ static void fill_input(BmsGiris *in, const meas_bq_t *bq, bool ok, bool open)
         in->akim = -(float)bq->current_ma / 1000.0f;
         for (k = 0U; k < MEAS_CELL_COUNT; k++)
         {
-            in->v_hucre[k] = (float)bq->cell_mv[k] / 1000.0f;
+            in->v_hucre[k] = bq->measured_while_balancing ? NAN : ((float)bq->cell_mv[k] / 1000.0f);
         }
         in->sicaklik = (float)bq->temp_dc[MEAS_TEMP_TS1] / 10.0f;
     }
@@ -170,6 +173,14 @@ static void fill_output(const BmsCikis *res, est_out_t *out)
     out->flags = res->bayrak;
 }
 
+static void start_core(const BmsKalici *saved_record)
+{
+    bms_baslat(&core, &prm, saved_record);
+    open_ms = 0U;
+    fail_count = 0U;
+    sw_timer_stop(&save_timer);
+}
+
 bms_status_t estimation_init(const uint8_t *saved, uint32_t len)
 {
     bms_status_t st = BMS_OK;
@@ -198,10 +209,8 @@ bms_status_t estimation_init(const uint8_t *saved, uint32_t len)
         }
     }
 
-    bms_baslat(&core, &prm, use);
-    open_ms = 0U;
-    fail_count = 0U;
-    sw_timer_stop(&save_timer);
+    start_core(use);
+    reset_requested = false;
     ready = true;
     return st;
 }
@@ -212,6 +221,7 @@ void estimation_step(const meas_bq_t *bq, bool fets_off, bms_time_ms_t now_ms, e
     BmsCikis res;
     bool ok;
     bool open;
+    bool cells_withheld;
 
     if (out == NULL)
     {
@@ -232,7 +242,13 @@ void estimation_step(const meas_bq_t *bq, bool fets_off, bms_time_ms_t now_ms, e
     bms_adim(&core, &in, &res);
     fill_output(&res, out);
 
-    if (ok && ((res.bayrak & BMS_B_OLCUM_HATASI) == 0U))
+    cells_withheld = ok && bq->measured_while_balancing;
+    if (cells_withheld)
+    {
+        out->flags &= (uint8_t)~EST_F_MEAS_INVALID;
+    }
+
+    if (ok && (cells_withheld || ((res.bayrak & BMS_B_OLCUM_HATASI) == 0U)))
     {
         out->valid = true;
         fail_count = 0U;
@@ -250,6 +266,26 @@ void estimation_prepare_shutdown(void)
     {
         bms_kapanis_hazirla(&core);
     }
+}
+
+void estimation_request_reset(void)
+{
+    reset_requested = true;
+}
+
+bool estimation_apply_reset(bool fets_off)
+{
+    if (!ready || !reset_requested)
+    {
+        return false;
+    }
+    reset_requested = false;
+    if (!fets_off)
+    {
+        return false;
+    }
+    start_core(NULL);
+    return true;
 }
 
 bool estimation_save_due(const est_out_t *out)

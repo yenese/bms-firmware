@@ -51,7 +51,11 @@ parantez düzeni) bu yüzden repodan farklıdır; repo stiline uyan arayüz `est
 
 Estimation görevi kaydı `est_record`'a kopyalar, Storage görevi flash'a yazar; açılışta `system_start()` son kaydı
 `estimation_init()`'e verir. Güç kesilirse en çok son 1 puanlık SoC değişimi kaybolur. Pil değiştirilirse eski kaydın SoH'si
-kalır (gösterilen SoH yalnız azalır); kaydı silen komut yoktur.
+kalır (gösterilen SoH yalnız azalır); bunun için CLI `est_reset` kullanılır.
+
+`est_reset`: Comms görevi `estimation_request_reset()` ile istek bırakır, Estimation görevi bir sonraki adımında
+`estimation_apply_reset()` ile uygular (`bms_baslat(..., NULL)`). FET durumu CLI'de ve uygulama anında ayrıca kontrol
+edilir; arada FET açılırsa istek düşer. Ofset kalibrasyonu açılıştaki gibi yeniden başlar.
 
 ## Giriş eşlemesi (adaptör)
 
@@ -82,10 +86,16 @@ Eklenmezse 50 mA'de SoC her saat 2 puan yüksek kalır ve `soc_sigma` bunu göst
   tüketimi sayılır. Bu ekleme adaptördedir.
 - 0 yapılırsa ekleme kapanır ve adaptör simülasyonda doğrulanan davranışa döner.
 
-### Dengeleme (modellenmiyor)
+### Dengeleme
 
-Share Bus'ın hücreler arası akımı paket akımında görünmez ve adaptör bunu bilmez: dengeleme sürerken hücre SoC'leri
-kayar, hücre gerilimleri de saat çalışırken temiz değildir. Karar: SONRA_BAKILACAK #42.
+Balans saati çalışırken alınan örnekte (`meas_bq_t.measured_while_balancing`) yalnız hücre gerilimleri NaN verilir:
+çekirdek gerilim düzeltmesi yapmaz, Coulomb sayımıyla ilerler. Akım ve sıcaklık verilir, `valid` true kalır,
+`EST_F_MEAS_INVALID` silinir. Temiz örnekte (saat en az 30 ms kapalı) normal davranış sürer. Share Bus'ın hücreler
+arası akımı sayılmıyor.
+
+Sonuç: dengeleme sürerken 10 s'de yalnız ~100 ms temiz aralık vardır ve çekirdek dinlenme süresini yalnız geçerli
+adımlarda saydığı için dinlenme (OCV) düzeltmesi pratikte çalışmaz; PC testinde her duraklamada bir temiz örnekle ilk
+düzeltme ~100 dakikada geldi. Dengeleme kapanınca (ΔV eşiği, 2 saat sınırı) düzeltme normale döner.
 
 ## Çıkış (`est_out_t`)
 
@@ -125,7 +135,7 @@ ARMv8-M portlarında kullanılır).
 
 ## Henüz yok
 
-- Dengeleme akımı (#42), CLI'de SoC, düşük SoC uyarısı, heartbeat (#44).
+- Dengeleme akımının sayılması, düşük SoC uyarısı.
 - Sıcaklığa göre OCV/R0 (tablolar 25 °C), gerçek hücre parametreleri (#43).
 
 ## İlgili gereksinimler

@@ -5,7 +5,9 @@
  * Birimler tam sayıdır: gerilim mV, akım mA (şarj +, deşarj -), sıcaklık 0,1 °C. meas_adc_t ADC
  * yolundan (akım yalnızca deşarjı görür, şarjda 0), meas_bq_t BQ76952'den gelir. Geçersiz turda
  * ölçüm alanları 0 ve valid false olur. Her *_step çağrısı çıktı parametresi NULL ise hiçbir şey
- * yapmaz. meas_bq_t.time_ms'i measurement doldurmaz, çağıran yazar. TS2 ve TS3 yalnız bilgi içindir (CAN 0x104):
+ * yapmaz. meas_bq_t.time_ms ve measured_while_balancing alanlarını measurement doldurmaz, çağıran yazar.
+ * measured_while_balancing: hücre gerilimleri balans saati çalışırken ölçüldü. meas_adc_t.current_ma ham örnektir,
+ * current_avg_ma son LIM_ADC_AVG_SAMPLES örneğin ortalamasıdır (geçersiz turda ortalama baştan başlar). TS2 ve TS3 yalnız bilgi içindir (CAN 0x104):
  * korumada kullanılmaz, takılı değilse ya da aralık dışıysa MEAS_NTC_NONE olur, turu geçersiz yapmaz.
  */
 
@@ -29,6 +31,7 @@
 typedef struct
 {
     bms_ma_t      current_ma;                   /* akım, mA; yalnızca deşarjı görür (eksi), şarjda 0 */
+    bms_ma_t      current_avg_ma;
     bms_pack_mv_t pack_n_mv;                    /* PACK_N düğüm gerilimi, mV (PA0, R26/R27 bölücü); paket gerilimi değil, FET'ler açıkken ~0 V */
     uint32_t      seq;                          /* ADC tarama sayacı; kaçan örnek buradan anlaşılır */
     bms_time_ms_t time_ms;                      /* örneğin alındığı zaman, ms (açılıştan beri) */
@@ -46,6 +49,7 @@ typedef struct
     bms_deci_degc_t ntc_dc[MEAS_NTC_COUNT];     /* TS2 ve TS3, 0,1 °C; tur başına biri yenilenir; veri yoksa MEAS_NTC_NONE */
     bms_time_ms_t   time_ms;                    /* ölçümün alındığı zaman, ms (Afe görevi yazar) */
     bool            valid;                      /* true: bu turun verisi düzgün */
+    bool            measured_while_balancing;
 } meas_bq_t;
 
 typedef struct

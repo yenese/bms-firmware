@@ -1,6 +1,6 @@
 # Kalan işler ve bekleyen kararlar
 
-Son temizlik: **2026-12-14** (commit `fc00fdb` sonrası). Yazılımda ne kaldı, kimi bekliyor, ne sonraya bırakıldı —
+Son temizlik: **2026-12-26** (K-29). Yazılımda ne kaldı, kimi bekliyor, ne sonraya bırakıldı —
 hepsi burada. Kart üzerinde ölçülecekler ve şartname kabul maddeleri (T1–T8) `KART_TESTLERI.md`'de. Karar verilince
 `PROJE_DURUMU.md` K kaydına yazılır ve madde "Kapananlar"a taşınır. Numaralar (#) sabittir, başka belgeler bunlara atıf
 yapar.
@@ -17,6 +17,8 @@ katmanı, görevler ve watchdog.
 **Yazıldı (2026-12-19, PC testi ve derleme):** kestirimin flash kaydı, Katman 2 mandalını silme (PC10), NTC2/NTC3 okuma,
 CAN uyarı bitleri.
 
+**Yazıldı (2026-12-26, PC testi ve derleme):** K-29 — CLI eksikleri, dengeleme 2 saat sınırı, kalıcı kayıtta açılış/döngü/arıza halkası, I²t `.noinit`, ADC 16 örnek ortalama, dengelemede kestirim, Estimation heartbeat, CAN `0x200` filtresi, Release ayarı.
+
 **Yazılmadı:** aşağıdaki maddeler.
 
 ## 1. Yazılabilecek kod (kararı verilmiş ya da şartnamede tanımlı)
@@ -24,31 +26,16 @@ CAN uyarı bitleri.
 | # | İş | Kaynak | Not |
 |---|---|---|---|
 | 9 | **170 MHz saatin kartta doğrulanması** | Şartname §1, T1, T6 | Saat 170 MHz'e geçti (HSE 8 MHz → PLL, TIM1 ARR 849 / Pulse 340, OSSI/OSSR = 1, PA8 Medium, TIM7 PSC 169, I²C Timing `0x40E2192F`); kartta doğrulanmadı. FDCAN saati PCLK1 = 170 MHz (HSE → PLL), 500 kbit/s. |
-| 26 | **CLI'de eksik komutlar:** `prechg`, `latch_rst`, `can_tx`; `status`'ta State ve SoC, `cells`'te ΔV ve NTC2/3 | Şartname §4.3, T8 | Hepsi artık yazılabilir; `latch_rst` için `CMD_LATCH_RESET` hazır. |
-| 28 | **Release derleme ayarında `bms` kaynak klasörü eksik** | `.cproject` | Release link hatası verir. CubeIDE'den eklenecek; kod değil. |
-| 29 | **60 satırı aşan fonksiyonlar** | REQ-SW-011 | İmzadan kapanış parantezine, boş satır dahil: `bq76952_init` 107, `check_temperature` 84, `balancing_step` 74, `cli_step` 65, `system_start` 77, `bq76952_subcmd_read` 64, `run_line` 62. |
 
 ## 2. Karar bekleyenler
 
 | # | Konu | Şu an | Risk | Kaynak |
 |---|---|---|---|---|
-| 20 | **Ölçüm makullük aralıkları ve ADC↔BQ çapraz kontrolü** | Yalnız iletişim/CRC hatası ve bayat veri geçersiz sayılıyor. Çapraz kontrol yalnız deşarj akımında (`SHUNT_OPEN`); hücre, sıcaklık, stack gerilimi için aralık yok. | Kopuk tel ya da bozuk sensör "geçerli" görünür (REQ-PRT-012, REQ-SW-025). | K-25 |
-| 6 | **BQ yedek alarm eşikleri ve alarmın okunması** | BQ'ya eşik yazılmıyor, alarm durumu okunmuyor. Driver'da okuma fonksiyonları hazır. | Yazılımın "ikinci gözü" yok. Sıra: normal < MCU < BQ < Katman 2. | K-11, K-15 |
-| 23 | **I²t kovası reset'te sıfırlanıyor** | Kova RAM'de. | Yüksek akımda reset olursa sıcak hücre "soğuk" sayılır. Seçenek: no-init RAM ya da reset sonrası dolu kova. | K-26 |
-| 24 | **ADC yazılım filtresi** | Filtre yok (2026-12-08 kararı). | Şartname §3.2 PA1'de 16×/64× hareketli ortalama istiyor. Ya uygulanacak ya sapma olarak bildirilecek. Kartta gürültüye bakılır (kart testi 24, 25). | T3 |
-| 31 | **Dengeleme süre sınırı** | Yok. | REQ-PRT-008; süre matriste TBD. | K-28 |
-| 27 | **Ürün sürümünde CLI** | `COMMS_DEBUG_CLI 1`. | UART'tan FET sürülebiliyor. Ama şartname T8 CLI istiyor: teslimde açık mı kapalı mı? | K-28 |
-| 30 | **Flash'a başka ne yazılacak** | Kestirim kaydı (352 B) yazılıyor: SoC 1 puan değişince, kapasite ölçülünce ya da 10 dk'da bir. Bir kayıt en çok 500 B. | Döngü ve son arızalar yazılmıyor (REQ-COM-005/006). Yalnız son kayıt okunur: eklenirse aynı kayda konmalı. Pil değişince eski SoH kalır, kaydı silen komut yok. | K-23, K-28 |
 | 5 | **Şarj akımını kim sınırlıyor?** | Yazılım yalnız keser (10,5 A). | 28 V baradan doğrudan şarjda CHG FET'i tek araç. | K-15, sistem |
 | 21 | **`bq76952_dev_t` sahipliği** | `measurement.c` içinde statik, yalnız Afe görevi kullanıyor. | #6, #25 yazılırken başka yerden erişim gerekirse karar gerekir. | K-03 |
 | 10 | **Afe periyodu sabit 63 ms** | `vTaskDelayUntil`. | BQ ölçüm turuyla kayabilir; kart ölçümünden sonra. | K-24 |
-| 12 | **CubeMX `defaultTask` ve dinamik bellek** | 3 KB heap açık, kullanılmıyor. | Temizlik (REQ: açılıştan sonra dinamik bellek yok). | K-24 |
-| 39 | **CAN bus-off'ta deneme sınırı** | Şartname §4.1'deki gibi 100 ms'de bir `bsp_can_recover()`, sınırsız. | Arızalı düğüm hattı bozmayı sürdürebilir; sınır gerekir mi? | Comms |
-| 40 | **CAN kimlik süzme** | Bütün 11 bit çerçeveler alınıyor, 29 bit reddediliyor. | Yoğun hatta her çerçeve kesme üretir. | Comms |
 | 41 | **CAN acil `0x101` süresi (< 5 ms)** | Comms önceliği 2; Afe (4) bloklayan I²C okurken Comms bekler. | Arıza okumayla çakışırsa 5 ms aşılabilir. Kartta ölç; aşıyorsa Comms önceliği Afe'nin üstüne alınır. | Comms, kart testi 69 |
-| 42 | **Dengeleme kestirime katılmıyor** | Share Bus hücre akımı ölçülmüyor; estimation `balancing_is_active()`'i bilmiyor. | Hücre SoC'leri kayar (0,1 A varsayımıyla saatte 4 puan); saat çalışırken okunan gerilim kirli. Seçenek: dengelemede yalnız duraklama ölçümünü kullanmak ve belirsizliği büyütmek. | Dengeleme akımı kartta ölçülünce |
 | 43 | **Hücre modeli parametreleri** | `R1`, `tau1` yer tutucu; OCV/R0 tabloları Simscape A123, yalnız 25 °C. | Düz bölgede 2-3 mV OCV hatası birkaç puan SoC'dir. | Hücre testleri |
-| 44 | **Estimation heartbeat yok** | Supervisor'a bit göndermiyor. | Takılırsa SoC donar; okuyan `est_out_t.time_ms`'e bakmalı. | K-24 |
 
 ## 3. Başkasını bekleyenler
 
@@ -93,7 +80,6 @@ dengeleme #42, CLI'de gösterim.
 | 36 | **Gereksinim karşılaştırması** | 31 REQ-SW, 14 REQ-PRT kodla tek tek karşılaştırılmadı. Bilinen açık: #11. |
 | 11 | **MPU görev izolasyonu** (REQ-SW-021) | İlk sürümden sonra. |
 | 37 | **Teslim paketi** (şartname §5) | `.hex/.elf`, `.ioc`'lu proje, `.dbc`, T1–T7 test kanıtları (CAN/UART log, osiloskop). |
-| 38 | **Küçük temizlik** | CubeMX etiketi `LED_HEARTHBEAT` yazım hatası (PB10). |
 
 ## 5. Şartnameden bilinçli farklar (ekibe ve danışmana söylenecek)
 
@@ -106,12 +92,28 @@ dengeleme #42, CLI'de gösterim.
 | Şarj aşırı akımı | 20 A | 10,5 A (hücre en çok 10 A) | K-15 |
 | Deşarj aşırı akımı | 55 A 2 s / 85 A 5 s | I²t (50 A üstü, 75 000 A²s) + 100 A anlık | K-15, K-26 |
 | Ek korumalar | — | Şarj zaman aşımı 90 dk, ADC ve BQ sensör arızası | K-15, K-28 |
-| ADC filtresi | 16×/64× ortalama | Yok (#24, karar açık) | K-26 |
+| ADC filtresi | 16×/64× ortalama | 16 örnek, yalnız yavaş yol; anlık kesme ham (#24) | K-29 |
 
 ## 6. Kapananlar
 
 | # | Konu | Sonuç |
 |---|---|---|
+| 26 | **CLI'de eksik komutlar:** | 2026-12-26: `prechg` (= `dsg 1`), `latch_rst`, `can_tx`, `log`; `status`ta State, SoC, `bal_to`; `cells`te ΔV ve NTC1–3. K-29 |
+| 28 | **Release derleme ayarında `bms` kaynak klasörü eksik** | 2026-12-26: Release yapılandırmasına `bms` kaynak klasörü ve include yolları eklendi; CubeIDE'de Release derlemesi kartla birlikte denenecek. K-29 |
+| 29 | **60 satırı aşan fonksiyonlar** | 2026-12-26: Yunus kararıyla uygulanmıyor (REQ-SW-011 bilinçli sapma). K-29 |
+| 20 | **Ölçüm makullük aralıkları ve ADC↔BQ çapraz kontrolü** | 2026-12-14 sonrası yazıldı: hücre, sıcaklık, stack ve PACK_N makullük aralıkları `measurement.c`de (`LIM_MEAS_*`). K-25 |
+| 6 | **BQ yedek alarm eşikleri ve alarmın okunması** | Yazıldı (commit `4364fc4`): BQ yedek eşikleri ve PC11 alarm okuma (`bq_protection.c`). K-28 |
+| 23 | **I²t kovası reset'te sıfırlanıyor** | 2026-12-26: kova ve I²t trip biti `.noinit` RAM'de, doğrulama değeriyle; güç açılışı/BOR'da sıfır, watchdog/yazılım/NRST reset'inde devam. K-29 |
+| 24 | **ADC yazılım filtresi** | 2026-12-26: son 16 ADC örneğinin ortalaması (1 ms örnek, 16 ms) yavaş yolda (I²t, şönt farkı, CAN `I_INA240`, CLI); 100 A anlık kesme ve mandal silme koşulu ham. Kartta gürültüye bakılacak (kart testi 24, 25). K-29 |
+| 31 | **Dengeleme süre sınırı** | 2026-12-26: 2 saat kesintisiz dengeleme sonrası kapanır, `bal 1`/`BAL_AUTO` ile döner (`LIM_BAL_MAX_RUN_MS`, taslak, ekip onayı). K-29 |
+| 27 | **Ürün sürümünde CLI** | 2026-12-26: teslimde açık kalır (şartname T8). K-29 |
+| 30 | **Flash'a başka ne yazılacak** | 2026-12-26: kayda açılış sayacı, toplam deşarj (döngü = ÷ 2,5 Ah) ve son 8 arıza halkası eklendi (352 → 468 B); eski kayıt uzunluğundan tanınır. CLI `log`. Kartın kendi tüketimi deşarja sayılmıyor. K-29 |
+| 12 | **CubeMX `defaultTask` ve dinamik bellek** | 2026-12-26: `defaultTask` kalır (CubeMX en az bir görev istiyor; statik, açılışta kendini siler), heap kullanılmıyor. K-29 |
+| 39 | **CAN bus-off'ta deneme sınırı** | 2026-12-26: şartnamedeki gibi sınırsız deneme kalır. K-29 |
+| 40 | **CAN kimlik süzme** | 2026-12-26: donanım filtresi yalnız 11 bit `0x200`. K-29 |
+| 42 | **Dengeleme kestirime katılmıyor** | 2026-12-26: balans saati çalışırken ölçülen örnekte çekirdeğe hücre gerilimi NaN verilir (yalnız Coulomb). Sınır: çekirdek dinlenmeyi yalnız geçerli adımlarda saydığı için dengeleme sürerken gerilim düzeltmesi pratikte gelmiyor (PC testinde ~101 dk); dengeleme akımı sayılmıyor, kartta ölçülünce yeniden ele alınır. Derleyiciye `-ffast-math` verilmemeli (NaN kontrolü). K-29 |
+| 44 | **Estimation heartbeat yok** | 2026-12-26: Estimation heartbeat biti `HB_ALL`'da. K-29 |
+| 38 | **Küçük temizlik** | 2026-12-26: PB10 etiketi `LED_HEARTBEAT` oldu. K-29 |
 | 1 | `system_halt()` FET'leri kapatsın mı? | 2026-12-14: kapatır (CHG, DSG, PRECHG). K-28 |
 | 4 | Hızlı aşırı akım: ADC watchdog ve kesme yolu | 2026-12-07/08: analog watchdog yok; ProtFast'ta 100 A, 2 örnek. Doyma ve tolerans kartta (kart testi 38, 39). K-26 |
 | 13 | Heartbeat LED, şartnameden sapma | 2026-12-14: ayrı DSG/CHG/BAL LED'leri (K-28); fark Bölüm 5'te, donanım işi #34. |

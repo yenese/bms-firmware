@@ -165,6 +165,14 @@ SECTIONS
     __bss_end__ = _ebss;
   } >RAM
 
+  /* RAM that keeps its content over a reset (not zeroed by the startup code) */
+  .noinit (NOLOAD) :
+  {
+    . = ALIGN(8);
+    KEEP(*(.noinit))
+    . = ALIGN(8);
+  } >RAM
+
   /* User_heap_stack section, used to check that there is enough "RAM" Ram  type memory left */
   ._user_heap_stack :
   {

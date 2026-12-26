@@ -11,6 +11,10 @@
  *
  * estimation_step() tam EST_PERIOD_MS'de bir çağrılır (vTaskDelayUntil): Coulomb sayımı bu süreye
  * güvenir. Kestirim anahtar kararı vermez; est_out_t yalnızca okunur (Comms, StateMachine, Storage).
+ * estimation_request_reset() (başka görevden) yalnız istek bırakır; estimation_apply_reset() Estimation görevinde her
+ * adımdan önce çağrılır, istek varsa ve fets_off ise kestirimi kayıtsız açılıştaki gibi baştan başlatıp true döner.
+ * FET açıksa istek düşürülür.
+ *
  * Başlık çekirdeğin tiplerini içermez; kalıcı kayıt dışarıya bayt dizisi olarak verilir.
  */
 
@@ -70,6 +74,9 @@ void estimation_step(const meas_bq_t *bq, bool fets_off, bms_time_ms_t now_ms, e
 
 /* Yalnızca gerçek kapanıştan hemen önce (dinlenmede biriken kapasite ölçümünü işler). */
 void estimation_prepare_shutdown(void);
+
+void estimation_request_reset(void);
+bool estimation_apply_reset(bool fets_off);
 
 /* Son kayıttan beri EST_SAVE_PERIOD_MS geçtiyse, SoC EST_SAVE_SOC_STEP değiştiyse ya da yeni kapasite ölçüldüyse true
  * döner ve sayacı yeniden başlatır. Her estimation_step'ten sonra bir kez çağrılır. */

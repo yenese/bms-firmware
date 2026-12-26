@@ -20,6 +20,7 @@
 #define STORAGE_RECORD_SIZE    512U
 #define STORAGE_SLOTS_PER_PAGE (BSP_FLASH_PAGE_SIZE / STORAGE_RECORD_SIZE)
 #define STORAGE_SLOT_COUNT     (STORAGE_PAGE_COUNT * STORAGE_SLOTS_PER_PAGE)
+#define MA_MS_PER_MAH          3600000U
 
 typedef struct
 {
@@ -31,6 +32,7 @@ typedef struct
 } storage_record_t;
 
 _Static_assert(sizeof(storage_record_t) == STORAGE_RECORD_SIZE, "kayit boyutu yuva boyutuyla ayni olmali");
+_Static_assert(sizeof(storage_image_t) <= STORAGE_DATA_MAX, "kalici kayit yuvaya sigmali");
 
 static storage_record_t record;
 static storage_record_t readback;
@@ -198,4 +200,70 @@ bms_status_t storage_read(void *data, uint16_t len)
 
     (void)memcpy(data, record.data, len);
     return BMS_OK;
+}
+
+bms_status_t storage_image_load(storage_image_t *image)
+{
+    bms_status_t status;
+
+    if (image == NULL)
+    {
+        return BMS_ERR_PARAM;
+    }
+
+    status = storage_read(image, (uint16_t)sizeof(*image));
+    if ((status == BMS_OK) &&
+        ((image->version != STORAGE_IMAGE_VERSION) || (image->est_len > STORAGE_EST_SIZE)))
+    {
+        status = BMS_ERR_CRC;
+    }
+    if (status == BMS_OK)
+    {
+        return BMS_OK;
+    }
+
+    (void)memset(image, 0, sizeof(*image));
+    image->version = STORAGE_IMAGE_VERSION;
+
+    if (status == BMS_ERR_PARAM)
+    {
+        status = storage_read(image->est, STORAGE_EST_SIZE);
+        if (status == BMS_OK)
+        {
+            image->est_len = STORAGE_EST_SIZE;
+        }
+    }
+
+    return status;
+}
+
+void storage_log_add_fault(storage_log_t *log, uint32_t mask, bms_time_ms_t uptime_ms)
+{
+    storage_fault_t *fault;
+
+    if (log == NULL)
+    {
+        return;
+    }
+
+    fault = &log->faults[log->fault_total % LIM_LOG_FAULT_COUNT];
+    fault->mask = mask;
+    fault->boot_count = log->boot_count;
+    fault->uptime_ms = uptime_ms;
+    log->fault_total++;
+}
+
+void storage_log_count_discharge(uint32_t *total_mah, uint32_t *rest_ma_ms, bms_ma_t current_ma,
+                                 bms_time_ms_t dt_ms)
+{
+    uint64_t sum;
+
+    if ((total_mah == NULL) || (rest_ma_ms == NULL) || (current_ma >= 0))
+    {
+        return;
+    }
+
+    sum = (uint64_t)(-(int64_t)current_ma) * dt_ms + *rest_ma_ms;
+    *total_mah += (uint32_t)(sum / MA_MS_PER_MAH);
+    *rest_ma_ms = (uint32_t)(sum % MA_MS_PER_MAH);
 }

@@ -42,6 +42,8 @@
 #define LIM_I2T_CLEAR_MA2_MS           (LIM_I2T_TRIP_MA2_MS / 2) /* I²t toparlanma: kovanın yarısı */
 #define LIM_I2T_MAX_DT_MS              10U        /* iki ADC ölçümü arası en çok bu kadar sayılır */
 
+#define LIM_ADC_AVG_SAMPLES            16U        /* yavaş yolun akım ortalaması: son 16 ADC örneği */
+
 #define LIM_INST_OC_MA                 100000     /* anlık aşırı akım: 100 A ve üstü */
 #define LIM_INST_OC_DELAY_MS           1U         /* 1 ms = 2 ardışık ADC ölçümü */
 
@@ -75,6 +77,11 @@
 #define LIM_BAL_PERIOD_MS              10000U     /* bu kadar çalış, sonra duraklayıp ölç */
 #define LIM_BAL_PAUSE_MS               100U       /* ölçüm duraklaması */
 #define LIM_BAL_SETTLE_MS              30U        /* duraklama başından sonra temiz sayılan ölçüm için en az bekleme (doğrulanmadı) */
+#define LIM_BAL_MAX_RUN_MS             7200000U   /* kesintisiz dengeleme en çok 2 saat */
+
+#define LIM_CELL_CAPACITY_MAH          2500U      /* döngü sayacı: toplam deşarj / bu değer */
+#define LIM_LOG_FAULT_COUNT            8U         /* kalıcı kayıttaki son arıza sayısı */
+#define LIM_LOG_WRITE_MIN_MS           5000U      /* arıza kaynaklı iki flash yazımı arası en az süre */
 
 #define LIM_MEAS_CELL_MIN_MV           500        /* altında hücre verisi geçersiz (kopuk tel) */
 #define LIM_MEAS_CELL_MAX_MV           4500       /* üstünde hücre verisi geçersiz */

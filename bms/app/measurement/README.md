@@ -14,13 +14,18 @@ işini `system/` yapar. Karar vermez (koruma), SoC hesaplamaz (kestirim), CAN'e 
 
 | Yapı | Kaynak | İçerik |
 |---|---|---|
-| `meas_adc_t` | ADC (`bsp_adc`) | `current_ma`, `pack_n_mv`, `seq`, `time_ms`, `valid` |
+| `meas_adc_t` | ADC (`bsp_adc`) | `current_ma` (ham), `current_avg_ma`, `pack_n_mv`, `seq`, `time_ms`, `valid` |
 | `meas_bq_t` | BQ76952 | 8 hücre mV, `stack_mv`, `current_ma` (CC2), `passed_charge_mah`, `passed_time_s`, `temp_dc[MEAS_TEMP_INT]` (0) iç, `temp_dc[MEAS_TEMP_TS1]` (1) TS1, `ntc_dc[]` TS2 ve TS3 (yalnız bilgi, veri yoksa `MEAS_NTC_NONE`), `time_ms`, `valid` |
 
 `pack_n_mv` PA0 bölücüsünün (R26/R27) ölçtüğü PACK_N düğüm gerilimidir, paket gerilimi değildir (FET'ler açıkken ~0 V); paket gerilimi BQ'nun `stack_mv`'sidir.
 
 Her çıktının tek yazanı vardır. `meas_bq_t.time_ms`'i measurement doldurmaz; `system.c` adımdan sonra
-`HAL_GetTick()` ile yazar (ADC örneğiyle aynı zaman tabanı).
+`HAL_GetTick()` ile yazar (ADC örneğiyle aynı zaman tabanı); `measured_while_balancing` alanını da `system.c`
+`balancing_cells_are_clean()`'den doldurur.
+
+`current_avg_ma`: son `LIM_ADC_AVG_SAMPLES` (16) örneğin kayan ortalaması; ADC 1 ms'de bir örneklediği için pencere
+16 ms. Aynı `seq` iki kez sayılmaz, geçersiz turda pencere boşaltılır, ilk 15 örnekte eldekilerin ortalamasıdır.
+I²t, şönt farkı, CAN `I_INA240` ve CLI bunu, 100 A anlık kesme ve mandal silme koşulu ham `current_ma`'yı kullanır.
 
 ## Birimler ve işaret
 
@@ -51,7 +56,7 @@ eski `fail_count` kaldırıldı).
 
 ## Yapılmayanlar
 
-Filtre/ortalama, ADC ↔ BQ akım dışı çapraz kontrol, "kaç turdan sonra arıza" kararı, TS2/TS3, ADC
+BQ verisinde filtre, ADC ↔ BQ akım dışı çapraz kontrol, "kaç turdan sonra arıza" kararı, TS2/TS3, ADC
 sıfır noktası kalibrasyonu (`ADC_CURRENT_OFFSET_MV` şimdilik 0; kartta ölçülecek).
 
 ## İlgili gereksinimler

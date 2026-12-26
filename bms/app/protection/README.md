@@ -7,7 +7,7 @@ Eşikler `common/bms_limits.h`'de (taslak). NULL parametrede hiçbir şey yapıl
 
 ## Fonksiyonlar
 
-- `protection_init()`: bütün iç durumu sıfırlar.
+- `protection_init(keep_i2t)`: iç durumu sıfırlar; `keep_i2t` ise I²t kovası korunur (aşağıda).
 - `protection_bq_step(const meas_bq_t *bq_data, prot_faults_t *faults)` (Afe, ~63 ms): `valid` ise sırayla
   - `check_voltage`: en yüksek hücre `PROT_CELL_OV`, en düşük hücre `PROT_CELL_UV`.
   - `check_temperature`: yalnızca `temp_dc[TS1]` ile `PROT_CHG_UT`, `PROT_CHG_OT`, `PROT_DSG_UT`, `PROT_DSG_OT`
@@ -46,6 +46,13 @@ yönünü görür. BQ akımının ADC'ye göre gecikmesi (yük basamağında sah
 I = −`current_ma` (negatifse 0), `int64_t`. `dt` = bir önceki örnekle `time_ms` farkı, en çok `LIM_I2T_MAX_DT_MS`
 (ilk örnekte 0). `kova += (I² − 50 A²) × dt` (mA²·ms); 0'ın altına inmez, `LIM_I2T_TRIP_MA2_MS`'yi aşmaz. Kova ≥ TRIP
 ise `PROT_I2T` konur, < `LIM_I2T_CLEAR_MA2_MS` ise kalkar.
+
+I²t `current_avg_ma`'yı (son 16 ADC örneğinin ortalaması) kullanır; şönt kontrolü de öyle. Anlık aşırı akım ham
+`current_ma` ile kalır.
+
+Kova ve `PROT_I2T` durumu `.noinit` RAM bölümündedir (linker betiği), doğrulama değeriyle. Güç açılışı / BOR reset'inde
+(`RCC` BORRST bayrağı) sıfırlanır; watchdog, yazılım ve NRST pin reset'inde değer geçerliyse kaldığı yerden devam
+eder. Reset süresince soğuma sayılmaz.
 
 ## Sensör arızası
 

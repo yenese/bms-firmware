@@ -38,6 +38,41 @@ static uint32_t      init_wait_cycles = 0U;
 static bms_deci_degc_t ntc_dc[MEAS_NTC_COUNT] = { MEAS_NTC_NONE, MEAS_NTC_NONE };
 static uint32_t        next_ntc = MEAS_NTC_TS2;
 
+static bms_ma_t avg_window[LIM_ADC_AVG_SAMPLES];
+static int64_t  avg_sum = 0;
+static uint32_t avg_count = 0U;
+static uint32_t avg_next = 0U;
+static uint32_t avg_seq = 0U;
+
+static void reset_current_average(void)
+{
+    avg_sum = 0;
+    avg_count = 0U;
+    avg_next = 0U;
+    avg_seq = 0U;
+}
+
+static bms_ma_t average_current(bms_ma_t current_ma, uint32_t seq)
+{
+    if ((avg_count == 0U) || (seq != avg_seq))
+    {
+        if (avg_count < LIM_ADC_AVG_SAMPLES)
+        {
+            avg_count++;
+        }
+        else
+        {
+            avg_sum -= avg_window[avg_next];
+        }
+        avg_window[avg_next] = current_ma;
+        avg_sum += current_ma;
+        avg_next = (avg_next + 1U) % LIM_ADC_AVG_SAMPLES;
+        avg_seq = seq;
+    }
+
+    return (bms_ma_t)(avg_sum / (int64_t)avg_count);
+}
+
 static bool convert_adc(const adc_raw_t *raw, bms_ma_t *current_ma, bms_pack_mv_t *pack_n_mv)
 {
     uint32_t vdda;
@@ -235,6 +270,7 @@ void measurement_init(void)
     bq_ready = false;
     comm_fail_count = 0U;
     init_wait_cycles = 0U;
+    reset_current_average();
 }
 
 void measurement_adc_step(meas_adc_t *adc_data)
@@ -262,8 +298,13 @@ void measurement_adc_step(meas_adc_t *adc_data)
     if (ok)
     {
         adc_data->current_ma = current_ma;
+        adc_data->current_avg_ma = average_current(current_ma, raw.seq);
         adc_data->pack_n_mv = pack_n_mv;
         adc_data->valid = true;
+    }
+    else
+    {
+        reset_current_average();
     }
 }
 

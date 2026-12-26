@@ -103,18 +103,49 @@ static void rx_push(const FDCAN_RxHeaderTypeDef *header, const uint8_t *data)
     }
 }
 
-bms_status_t bsp_can_init(void)
+static bms_status_t accept_only(uint16_t rx_id)
+{
+    FDCAN_FilterTypeDef filter = { 0 };
+    bms_status_t status;
+
+    BSP_CAN_HANDLE->Init.StdFiltersNbr = 1U;
+    status = hal_to_status(HAL_FDCAN_Init(BSP_CAN_HANDLE));
+    if (status != BMS_OK)
+    {
+        return status;
+    }
+
+    filter.IdType = FDCAN_STANDARD_ID;
+    filter.FilterIndex = 0U;
+    filter.FilterType = FDCAN_FILTER_MASK;
+    filter.FilterConfig = FDCAN_FILTER_TO_RXFIFO0;
+    filter.FilterID1 = rx_id;
+    filter.FilterID2 = CAN_STD_ID_MAX;
+    status = hal_to_status(HAL_FDCAN_ConfigFilter(BSP_CAN_HANDLE, &filter));
+    if (status != BMS_OK)
+    {
+        return status;
+    }
+
+    return hal_to_status(HAL_FDCAN_ConfigGlobalFilter(BSP_CAN_HANDLE, FDCAN_REJECT, FDCAN_REJECT,
+                                                      FDCAN_REJECT_REMOTE, FDCAN_REJECT_REMOTE));
+}
+
+bms_status_t bsp_can_init(uint16_t rx_id)
 {
     bms_status_t status;
 
+    if (rx_id > CAN_STD_ID_MAX)
+    {
+        return BMS_ERR_PARAM;
+    }
     if (init_called)
     {
         return BMS_ERR_STATE;
     }
     init_called = true;
 
-    status = hal_to_status(HAL_FDCAN_ConfigGlobalFilter(BSP_CAN_HANDLE, FDCAN_ACCEPT_IN_RX_FIFO0, FDCAN_REJECT,
-                                                        FDCAN_REJECT_REMOTE, FDCAN_REJECT_REMOTE));
+    status = accept_only(rx_id);
     if (status != BMS_OK)
     {
         return status;

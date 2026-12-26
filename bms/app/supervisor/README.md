@@ -6,7 +6,7 @@ Watchdog besleme (`supervisor.h/.c`) ve durum LED'leri (`leds.h/.c`).
 
 - `supervisor_init()`: Supervisor görevi başlarken çağrılır; `hb_count` sıfırlar ve IWDG'yi (`bsp_iwdg_start()`) başlatır.
 - `supervisor_step(critical_alive, faults, now_ms)`: Supervisor görevinde 100 ms'de bir çağrılır.
-  - `critical_alive` (`ProtFast`, `Afe` ve `StateMachine` üçü de bit gönderdiyse): IWDG'yi besler ve 5 turda bir (500 ms) `LED_HEARTBEAT` (PB10) toggle eder → **1 Hz**. Görev takılırsa LED donar ve ~500 ms'de IWDG reset gelir.
+  - `critical_alive` (`ProtFast`, `Afe`, `StateMachine` ve `Estimation` dördü de bit gönderdiyse): IWDG'yi besler ve 5 turda bir (500 ms) `LED_HEARTBEAT` (PB10) toggle eder → **1 Hz**. Görev takılırsa LED donar ve ~500 ms'de IWDG reset gelir.
   - Beslemeden bağımsız her turda `leds_step(faults, now_ms)` çağrılır.
 
 ## leds

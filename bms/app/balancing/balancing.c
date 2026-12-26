@@ -6,7 +6,9 @@
  * BQ verisi geçersizse, arıza biti varsa, Katman 2 FAULT pini 1 ise ya da hücre NTC'si sınırdaysa balans saati
  * kapanır. Açma/kapatma kararı yalnız temiz ölçümle (saat kapalıyken ya da duraklamada) verilir: en yüksek hücre
  * alt sınırın altındaysa ya da ΔV kapatma eşiğindeyse kapanır, ΔV açma eşiğindeyse açılır, arada değişmez.
- * Açıkken saat periyodik olarak ölçüm için duraklatılır.
+ * Açıkken saat periyodik olarak ölçüm için duraklatılır. Açma kararından kapatma kararına kadar geçen süre
+ * LIM_BAL_MAX_RUN_MS olunca zaman aşımı bayrağı kurulur. Temiz ölçüm bayrağı tek bir değişkendir; başka görev
+ * kilitsiz okur.
  */
 
 #include <stddef.h>
@@ -21,12 +23,46 @@
 
 static volatile bool enabled   = true;
 static volatile bool balancing = false;
+static volatile bool timed_out = false;
+static volatile bool cells_clean = true;
 static sw_timer_t    run_timer;
 static sw_timer_t    pause_timer;
+static sw_timer_t    session_timer;
+static sw_timer_t    off_timer;
+
+static void drive_clock(bool clock_on, bms_time_ms_t now_ms)
+{
+    if (clock_on)
+    {
+        cells_clean = false;
+        sw_timer_stop(&off_timer);
+        (void)bsp_pwm_on();
+        return;
+    }
+
+    (void)bsp_pwm_off();
+
+    if (cells_clean)
+    {
+        return;
+    }
+    if (!off_timer.active)
+    {
+        sw_timer_start(&off_timer, now_ms);
+    }
+    else if (sw_timer_expired(&off_timer, now_ms, LIM_BAL_SETTLE_MS))
+    {
+        cells_clean = true;
+    }
+}
 
 void balancing_set_enabled(bool enable)
 {
     enabled = enable;
+    if (enable)
+    {
+        timed_out = false;
+    }
 }
 
 void balancing_step(const meas_bq_t *bq, prot_faults_t faults, bms_time_ms_t now_ms)
@@ -41,14 +77,15 @@ void balancing_step(const meas_bq_t *bq, prot_faults_t faults, bms_time_ms_t now
         return;
     }
 
-    if (!enabled || !bq->valid || (faults != 0U) || (bsp_pin_read(PIN_L2_FAULT) == 1U) ||
+    if (!enabled || timed_out || !bq->valid || (faults != 0U) || (bsp_pin_read(PIN_L2_FAULT) == 1U) ||
         (bq->temp_dc[MEAS_TEMP_TS1] <= LIM_BAL_MIN_TEMP_DC) ||
         (bq->temp_dc[MEAS_TEMP_TS1] >= LIM_BAL_MAX_TEMP_DC))
     {
         balancing = false;
         sw_timer_stop(&run_timer);
         sw_timer_stop(&pause_timer);
-        (void)bsp_pwm_off();
+        sw_timer_stop(&session_timer);
+        drive_clock(false, now_ms);
         return;
     }
 
@@ -84,6 +121,21 @@ void balancing_step(const meas_bq_t *bq, prot_faults_t faults, bms_time_ms_t now
 
     if (!balancing)
     {
+        sw_timer_stop(&session_timer);
+    }
+    else if (!session_timer.active)
+    {
+        sw_timer_start(&session_timer, now_ms);
+    }
+    else if (sw_timer_expired(&session_timer, now_ms, LIM_BAL_MAX_RUN_MS))
+    {
+        timed_out = true;
+        balancing = false;
+        sw_timer_stop(&session_timer);
+    }
+
+    if (!balancing)
+    {
         sw_timer_stop(&run_timer);
         sw_timer_stop(&pause_timer);
     }
@@ -102,17 +154,20 @@ void balancing_step(const meas_bq_t *bq, prot_faults_t faults, bms_time_ms_t now
         sw_timer_start(&run_timer, now_ms);
     }
 
-    if (balancing && !pause_timer.active)
-    {
-        (void)bsp_pwm_on();
-    }
-    else
-    {
-        (void)bsp_pwm_off();
-    }
+    drive_clock(balancing && !pause_timer.active, now_ms);
 }
 
 bool balancing_is_active(void)
 {
     return balancing;
+}
+
+bool balancing_is_timed_out(void)
+{
+    return timed_out;
+}
+
+bool balancing_cells_are_clean(void)
+{
+    return cells_clean;
 }
