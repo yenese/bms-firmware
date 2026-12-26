@@ -42,6 +42,8 @@ static bool     has_record  = false;
 static uint32_t last_slot   = 0U;
 static uint32_t last_seq    = 0U;
 
+static volatile storage_reset_t reset_request = STORAGE_RESET_NONE;
+
 static uint32_t record_crc(const storage_record_t *rec)
 {
     const uint8_t *bytes = (const uint8_t *)rec;
@@ -266,4 +268,20 @@ void storage_log_count_discharge(uint32_t *total_mah, uint32_t *rest_ma_ms, bms_
     sum = (uint64_t)(-(int64_t)current_ma) * dt_ms + *rest_ma_ms;
     *total_mah += (uint32_t)(sum / MA_MS_PER_MAH);
     *rest_ma_ms = (uint32_t)(sum % MA_MS_PER_MAH);
+}
+
+void storage_request_reset(storage_reset_t reset)
+{
+    reset_request = reset;
+}
+
+storage_reset_t storage_take_reset_request(void)
+{
+    storage_reset_t reset = reset_request;
+
+    if (reset != STORAGE_RESET_NONE)
+    {
+        reset_request = STORAGE_RESET_NONE;
+    }
+    return reset;
 }

@@ -10,7 +10,7 @@
  *    değilse komut reddedilir. OFF kapatır ve bayrağı kurar.
  * 3) Aç: PC6 = 0, ADC+BQ geçerli, yön engelli değil ve bayrağı yoksa.
  * statemachine_init(wait_command, calibrate): wait_command true ise (watchdog reseti) iki yön ON komutu bekler, false ise
- * ilk geçerli veride açılır. calibrate true ise (geçerli kestirim kaydı yok) ve watchdog reseti değilse ilk geçerli
+ * ilk geçerli veride açılır. calibrate true ise (kayıtta öğrenilmiş akım ofseti yok) ve watchdog reseti değilse ilk geçerli
  * veriden sonra LIM_BOOT_CAL_MS (20 s) hiçbir FET açılmaz. Bu sürede akım yolu kesik olduğu için estimation akım
  * sensörünün ofsetini öğrenir (update_boot_cal); süre, ölçüm gelmeden başlamaz. Bekleme açılışta bir kez yapılır; süre
  * dolmadan gelen ON kabul edilir ama FET süre dolunca açılır, OFF ve arızalar her zamanki gibi işlenir.

@@ -6,6 +6,8 @@
  * (sıcaklıkta 0 = -40 °C); şartnamede "veri yok" değeri tanımlı değil.
  * Warning_Bitmask'ta bit sırası şartnamede yazmaz, sayılış sırası (OV, UV, OT, OC) b0'dan alındı. Uyarı FET kapatmaz.
  * Şartnamede biti olmayan arızalar 0x101'de görünmez: PROT_ADC_FAULT, PROT_BQ_ALARM, PROT_CHG_TIMEOUT.
+ * Sıfırlama komutları yalnız bu açılışta SAFE_OFF gelmiş, ardından ENABLE gelmemiş ve üç FET kapalıyken kabul edilir;
+ * böylece yinelenen mesaj yeniden başlayan kartı tekrar başlatmaz.
  * CAN_WD_TIMEOUT, en az bir geçerli 0x200 geldikten sonra HOST_TIMEOUT_MS boyunca gelmezse konur; FET'e dokunmaz.
  */
 
@@ -17,6 +19,7 @@
 #include "bms_limits.h"
 #include "bsp_can.h"
 #include "bsp_gpio.h"
+#include "storage.h"
 #include "sw_timer.h"
 
 #define ID_STATUS            0x100U
@@ -34,6 +37,8 @@
 #define HOST_RESET_HW_LATCH  0x05U
 #define HOST_BAL_AUTO        0x06U
 #define HOST_BAL_FORCE_OFF   0x07U
+#define HOST_OFFSET_RESET    0x08U
+#define HOST_FULL_RESET      0x09U
 
 #define FLT_HW_LATCH         (1U << 0)
 #define FLT_CELL_OVP         (1U << 1)
@@ -112,6 +117,7 @@ static sw_timer_t recover_timer;
 static uint16_t   sent_fault_bits = 0U;
 static uint8_t    alive_counter   = 0U;
 static bool       data_seen       = false;
+static bool       safe_off_seen   = false;
 
 static void put_u16(uint8_t *data, uint16_t value)
 {
@@ -455,6 +461,14 @@ void can_msg_send_all(void)
     }
 }
 
+static void request_reset(storage_reset_t reset)
+{
+    if (safe_off_seen && !bsp_fet_is_on(FET_DSG) && !bsp_fet_is_on(FET_CHG) && !bsp_fet_is_on(FET_PRECHG))
+    {
+        storage_request_reset(reset);
+    }
+}
+
 static sm_command_t run_host_command(uint8_t code)
 {
     sm_command_t command = CMD_NONE;
@@ -463,18 +477,22 @@ static sm_command_t run_host_command(uint8_t code)
     {
     case HOST_ENABLE_DSG:
         command = CMD_DSG_ON;
+        safe_off_seen = false;
         break;
 
     case HOST_ENABLE_CHG:
         command = CMD_CHG_ON;
+        safe_off_seen = false;
         break;
 
     case HOST_ENABLE_BOTH:
         command = CMD_ALL_ON;
+        safe_off_seen = false;
         break;
 
     case HOST_SAFE_OFF:
         command = CMD_ALL_OFF;
+        safe_off_seen = true;
         break;
 
     case HOST_RESET_HW_LATCH:
@@ -487,6 +505,14 @@ static sm_command_t run_host_command(uint8_t code)
 
     case HOST_BAL_FORCE_OFF:
         balancing_set_enabled(false);
+        break;
+
+    case HOST_OFFSET_RESET:
+        request_reset(STORAGE_RESET_OFFSET);
+        break;
+
+    case HOST_FULL_RESET:
+        request_reset(STORAGE_RESET_FULL);
         break;
 
     default:

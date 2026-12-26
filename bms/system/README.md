@@ -30,7 +30,8 @@ Her görevin ayrı fonksiyonu var; uygulama modülleri geldikçe `xxx_step()` ç
 `measurement` ve `protection`, StateMachine `statemachine_step` çağırır, Comms beş kutuyu okuyup
 `can_msg_step` ve `cli_step` (`app/comms`) çağırır, gelen komutları `system_send_command()` ile gönderir, Estimation
 `estimation_step` çağırır; kaydetme zamanı gelince kaydı `est_record`'a koyup Storage'ı uyandırır, Storage kalıcı kayda (`storage_image_t`) kopyalayıp
-flash'a yazar.
+flash'a yazar. Sıfırlama isteğini de Storage uygular: kaydı sıfırlayıp yazar, başarılıysa `bsp_iwdg_reset_mcu()` ile kartı
+yeniden başlatır (`app/storage/README.md`).
 
 ## Ölçüm kuyrukları
 
@@ -113,8 +114,8 @@ temizler (Estimation da 100 ms periyotlu, IWDG süresi ~500 ms), `MB_PROT_ADC` v
    `bsp_can_init(CAN_MSG_HOST_ID)` (hatta açılışta katılır),
    `measurement_init()`,
    `protection_init(!power_reset)`, `bq_protection_init()`, `estimation_init()` (son kayıtla, yoksa kayıtsız),
-   `statemachine_init(iwdg_reset, offset_cal_needed)` (watchdog resetinden sonra FET'ler ON komutu bekler; kayıt yoksa ya da
-   `estimation_init` `BMS_OK` dönmediyse normal açılışta 20 s kapalı kalır); BQ76952
+   `statemachine_init(iwdg_reset, offset_cal_needed)` (watchdog resetinden sonra FET'ler ON komutu bekler; kayıtta
+   öğrenilmiş akım ofseti yoksa (`estimation_offset_learned()`) normal açılışta 20 s kapalı kalır); BQ76952
    init `measurement_bq_step()` içinde, Afe görevinin ilk turunda
 3. UART'a açılış satırı, IWDG reset nedeni, 20 s bekleme yapılacaksa bunu bildiren satır, başarısız init'ler (ad + `bms_status_t` sayısı)
 4. `pack_cells_init()`, altı tek elemanlı kuyruğun, komut ve arıza kuyruklarının oluşturulması

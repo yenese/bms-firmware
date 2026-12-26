@@ -45,6 +45,11 @@ static const char *const state_names[] =
     [STATE_FAULT]  = "FAULT"
 };
 
+static bool any_fet_on(void)
+{
+    return bsp_fet_is_on(FET_CHG) || bsp_fet_is_on(FET_DSG) || bsp_fet_is_on(FET_PRECHG);
+}
+
 static void print_status(const meas_adc_t *adc, const meas_bq_t *bq, const est_out_t *est, prot_faults_t faults,
                          bms_time_ms_t now_ms)
 {
@@ -214,13 +219,35 @@ static sm_command_t run_line(const meas_adc_t *adc, const meas_bq_t *bq, const e
     }
     else if (strcmp(line, "est_reset") == 0)
     {
-        if (bsp_fet_is_on(FET_CHG) || bsp_fet_is_on(FET_DSG) || bsp_fet_is_on(FET_PRECHG))
+        if (any_fet_on())
         {
             reply = "reddedildi: FET acik\r\n";
         }
         else
         {
             estimation_request_reset();
+        }
+    }
+    else if (strcmp(line, "ofs_reset") == 0)
+    {
+        if (any_fet_on())
+        {
+            reply = "reddedildi: FET acik\r\n";
+        }
+        else
+        {
+            storage_request_reset(STORAGE_RESET_OFFSET);
+        }
+    }
+    else if (strcmp(line, "full_reset") == 0)
+    {
+        if (any_fet_on())
+        {
+            reply = "reddedildi: FET acik\r\n";
+        }
+        else
+        {
+            storage_request_reset(STORAGE_RESET_FULL);
         }
     }
     else if (strcmp(line, "latch_rst") == 0)
@@ -233,7 +260,7 @@ static sm_command_t run_line(const meas_adc_t *adc, const meas_bq_t *bq, const e
     }
     else if (strcmp(line, "help") == 0)
     {
-        reply = "help status cells log chg 1|0 dsg 1|0 prechg bal 1|0 tel 1|0 latch_rst can_tx est_reset\r\n";
+        reply = "help status cells log chg 1|0 dsg 1|0 prechg bal 1|0 tel 1|0 latch_rst can_tx est_reset ofs_reset full_reset\r\n";
     }
     else
     {

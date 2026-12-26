@@ -21,6 +21,10 @@ komutları alıp StateMachine kuyruğuna gönderir, sonra `can_msg_step()` ile z
 - **0 gönderilen alanlar:** geçersiz turda ölçümler; takılı olmayan NTC2/NTC3; 500 ms yenilenmeyen SoC ve SoH.
 - **Komutlar:** `0x01`–`0x04` → `system_send_command()`, `0x06`/`0x07` → `balancing_set_enabled()`. `0x05`
   (`RESET_HW_LATCH`) → `CMD_LATCH_RESET`; koşulları `app/state_machine/README.md`'de. Reddedilirse `Latch_Reset_Count` artmaz.
+- **Sıfırlama komutları** (şartname listesinde yok): `0x08` OFFSET_RESET (yalnız kayıttaki "ofset öğrenildi" bilgisi
+  silinir), `0x09` FULL_RESET (kestirim kaydı ve toplam deşarj silinir). İkisinde de arıza kayıtları ve açılış sayacı kalır,
+  kart yeniden başlar (`app/storage/README.md`). Yalnız bu açılışta `0x04` gelmiş, ardından `0x01`–`0x03` gelmemiş ve üç
+  FET kapalıyken kabul edilir; değilse yok sayılır. Yeniden başlayan kart aynı komutu yeni bir `0x04` gelene kadar yok sayar.
 - `CAN_WD_TIMEOUT`: bir kez geçerli `0x200` geldikten sonra 3 s gelmezse konur. FET'e dokunmaz.
 - Gönderme kuyruğu (3) doluysa kalan mesaj 5 ms sonraki turda güncel veriyle gider. Bus-off'ta 100 ms'de bir
   `bsp_can_recover()` denenir.
@@ -52,6 +56,7 @@ bir satır işlenir.
 | `tel 1` / `tel 0` | 1 Hz durum satırı açık (açılışta) / kapalı |
 | `latch_rst` | Katman 2 mandal silme isteği (`CMD_LATCH_RESET`, CAN `0x05` ile aynı yol ve koşullar) |
 | `est_reset` | Pil değişince: yalnız CHG, DSG ve PRECHG kapalıyken (değilse `reddedildi: FET acik`). Kestirim kayıtsız açılıştaki varsayılanlarla baştan başlar, toplam deşarj 0 olur, açılış sayacı ve arıza kayıtları kalır, yeni kayıt hemen flash'a yazılır |
+| `ofs_reset` / `full_reset` | CAN `0x08` / `0x09` ile aynı sıfırlama; koşul yalnız CHG, DSG ve PRECHG'in kapalı olması (değilse `reddedildi: FET acik`). `ok` sonrası kart yeniden başlar; flash yazılamazsa başlamaz |
 | `can_tx` | `0x100`–`0x104` birer kez hemen gönderilir; periyodik gönderim değişmez |
 
 `ok` komutun alındığını bildirir, FET'in açıldığını değil; koruma ya da arıza varsa StateMachine açmaz. Sonuç

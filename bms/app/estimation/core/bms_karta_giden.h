@@ -7,9 +7,9 @@
  *
  * Code generated for Simulink model 'bms_karta_giden'.
  *
- * Model version                  : 1.6
+ * Model version                  : 1.7
  * Simulink Coder version         : 26.2 (R2026b) 22-May-2026
- * C/C++ source code generated on : Sat Dec 26 18:22:31 2026
+ * C/C++ source code generated on : Sat Dec 26 18:50:17 2026
  *
  * Target selection: ert.tlc
  * Embedded hardware selection: ARM Compatible->ARM Cortex-M
@@ -41,8 +41,8 @@
 
 /* Block signals and states (default storage) for system '<Root>' */
 typedef struct {
-  sHR9cr3vSG7HOupu46H18vB_bms_k_T b;   /* '<S1>/Kestirim' */
-  sbXoWamwnOK43pNuLbWFSWH_bms_k_T p;   /* '<S1>/Kestirim' */
+  sEyTJvDfrwGGx2i4GEiaOP_bms_ka_T b;   /* '<S1>/Kestirim' */
+  swBRova9JWG6lJUb0Sm9vQ_bms_ka_T p;   /* '<S1>/Kestirim' */
   float kayitli_soc;                   /* '<S1>/Kestirim' */
   uint32_t w[88];                      /* '<S1>/Kestirim' */
   uint32_t yol_ms;                     /* '<S1>/Kestirim' */

@@ -6,7 +6,7 @@
  * arıza bitleri değişince 0x101'i beklemeden gönderir, bus-off'ta 100 ms'de bir çıkmayı dener. Gönderme kuyruğu
  * doluysa mesaj sonraki çağrıda güncel veriyle gönderilir. NULL parametrede hiçbir şey yapmaz.
  * can_msg_read_command() alınan çerçeveleri okur; StateMachine'e gidecek komut bulursa true döner, kuyruk bitince
- * false. Dengeleme komutlarını kendisi uygular. Anahtarı 0xA5 olmayan ve tanınmayan komut yok sayılır.
+ * false. Dengeleme komutlarını kendisi uygular, sıfırlama komutlarını storage_request_reset() ile bırakır. Anahtarı 0xA5 olmayan ve tanınmayan komut yok sayılır.
  * can_msg_send_all() beş telemetri mesajını sonraki can_msg_step() çağrısında periyodu beklemeden bir kez
  * gönderilecek diye işaretler; periyodik zamanlamayı değiştirmez.
  * Kalan fonksiyonlar telemetrideki hesapları komut satırıyla paylaşır: durum (BMS_State), kestirimin tazeliği

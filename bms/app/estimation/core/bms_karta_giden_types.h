@@ -7,9 +7,9 @@
  *
  * Code generated for Simulink model 'bms_karta_giden'.
  *
- * Model version                  : 1.6
+ * Model version                  : 1.7
  * Simulink Coder version         : 26.2 (R2026b) 22-May-2026
- * C/C++ source code generated on : Sat Dec 26 18:22:31 2026
+ * C/C++ source code generated on : Sat Dec 26 18:50:17 2026
  *
  * Target selection: ert.tlc
  * Embedded hardware selection: ARM Compatible->ARM Cortex-M
@@ -19,8 +19,8 @@
 
 #ifndef bms_karta_giden_types_h_
 #define bms_karta_giden_types_h_
-#include <stdbool.h>
 #include <stdint.h>
+#include <stdbool.h>
 #ifndef DEFINED_TYPEDEF_FOR_struct_DBqQDwKKp0q3sFTidJ1CGD_
 #define DEFINED_TYPEDEF_FOR_struct_DBqQDwKKp0q3sFTidJ1CGD_
 
@@ -44,10 +44,10 @@ typedef struct {
 #endif
 
 /* Custom Type definition for MATLAB Function: '<S1>/Kestirim' */
-#ifndef struct_tag_sbXoWamwnOK43pNuLbWFSWH
-#define struct_tag_sbXoWamwnOK43pNuLbWFSWH
+#ifndef struct_tag_swBRova9JWG6lJUb0Sm9vQ
+#define struct_tag_swBRova9JWG6lJUb0Sm9vQ
 
-struct tag_sbXoWamwnOK43pNuLbWFSWH
+struct tag_swBRova9JWG6lJUb0Sm9vQ
 {
   float ocv[101];
   float r0[101];
@@ -78,7 +78,9 @@ struct tag_sbXoWamwnOK43pNuLbWFSWH
   float tau_vf;
   float sigma_i;
   float Pb0;
+  float Pb_kayit;
   float q_ofset;
+  uint32_t n_kal;
   float esik_soh;
   float dS_min;
   float PQ0;
@@ -96,19 +98,19 @@ struct tag_sbXoWamwnOK43pNuLbWFSWH
   float I_max_gecerli;
 };
 
-#endif                                 /* struct_tag_sbXoWamwnOK43pNuLbWFSWH */
+#endif                                 /* struct_tag_swBRova9JWG6lJUb0Sm9vQ */
 
-#ifndef typedef_sbXoWamwnOK43pNuLbWFSWH_bms_k_T
-#define typedef_sbXoWamwnOK43pNuLbWFSWH_bms_k_T
+#ifndef typedef_swBRova9JWG6lJUb0Sm9vQ_bms_ka_T
+#define typedef_swBRova9JWG6lJUb0Sm9vQ_bms_ka_T
 
-typedef struct tag_sbXoWamwnOK43pNuLbWFSWH sbXoWamwnOK43pNuLbWFSWH_bms_k_T;
+typedef struct tag_swBRova9JWG6lJUb0Sm9vQ swBRova9JWG6lJUb0Sm9vQ_bms_ka_T;
 
-#endif                             /* typedef_sbXoWamwnOK43pNuLbWFSWH_bms_k_T */
+#endif                             /* typedef_swBRova9JWG6lJUb0Sm9vQ_bms_ka_T */
 
-#ifndef struct_tag_sHR9cr3vSG7HOupu46H18vB
-#define struct_tag_sHR9cr3vSG7HOupu46H18vB
+#ifndef struct_tag_sEyTJvDfrwGGx2i4GEiaOP
+#define struct_tag_sEyTJvDfrwGGx2i4GEiaOP
 
-struct tag_sHR9cr3vSG7HOupu46H18vB
+struct tag_sEyTJvDfrwGGx2i4GEiaOP
 {
   float ocv_mono[101];
   float a;
@@ -120,6 +122,7 @@ struct tag_sHR9cr3vSG7HOupu46H18vB
   float P22[8];
   float ofset;
   float Pb;
+  uint32_t kal_n;
   float i_onceki;
   float vort_onceki;
   bool onceki_var;
@@ -156,14 +159,14 @@ struct tag_sHR9cr3vSG7HOupu46H18vB
   float soh_goster;
 };
 
-#endif                                 /* struct_tag_sHR9cr3vSG7HOupu46H18vB */
+#endif                                 /* struct_tag_sEyTJvDfrwGGx2i4GEiaOP */
 
-#ifndef typedef_sHR9cr3vSG7HOupu46H18vB_bms_k_T
-#define typedef_sHR9cr3vSG7HOupu46H18vB_bms_k_T
+#ifndef typedef_sEyTJvDfrwGGx2i4GEiaOP_bms_ka_T
+#define typedef_sEyTJvDfrwGGx2i4GEiaOP_bms_ka_T
 
-typedef struct tag_sHR9cr3vSG7HOupu46H18vB sHR9cr3vSG7HOupu46H18vB_bms_k_T;
+typedef struct tag_sEyTJvDfrwGGx2i4GEiaOP sEyTJvDfrwGGx2i4GEiaOP_bms_ka_T;
 
-#endif                             /* typedef_sHR9cr3vSG7HOupu46H18vB_bms_k_T */
+#endif                             /* typedef_sEyTJvDfrwGGx2i4GEiaOP_bms_ka_T */
 
 /* Parameters (default storage) */
 typedef struct P_bms_karta_giden_T_ P_bms_karta_giden_T;

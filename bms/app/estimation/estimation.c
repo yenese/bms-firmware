@@ -36,6 +36,7 @@
 #define Y_CELL_SOC           1U            /* 8 hücre */
 #define Y_SOH                9U
 #define Y_CELL_AH            10U           /* 8 hücre, Ah */
+#define REC_OFFSET_LEARNED   37U           /* kayıtta 38. sözcük: 1 ise akım ofseti öğrenilmiş */
 #define Y_OFFSET_A           18U
 #define Y_R0_RATIO           19U
 #define Y_REMAINING_AH       20U
@@ -55,6 +56,7 @@ _Static_assert((sizeof(bms_karta_giden_Y.cikislar) / sizeof(bms_karta_giden_Y.ci
 static bool ready;
 static bool save_pending;    /* üretilen kod kayıt istedi, estimation_save_due henüz bildirmedi */
 static bool have_record;     /* bms_karta_giden_Y.kayit dolu */
+static bool offset_learned;
 static uint16_t fail_count;
 static volatile bool reset_requested;
 
@@ -126,8 +128,15 @@ static void fill_output(const float *y, est_out_t *out)
     }
 }
 
-/* Üretilen kod da aynı denetimi yapar; burada yalnızca estimation_init sonucu bildirebilsin diye var. */
-static bool record_ok(const uint32_t *rec)
+static uint32_t record_word(const uint8_t *rec, uint32_t index)
+{
+    uint32_t word;
+
+    (void)memcpy(&word, &rec[index * sizeof(word)], sizeof(word));
+    return word;
+}
+
+static uint32_t record_crc(const uint8_t *rec)
 {
     uint32_t crc = 0xFFFFFFFFUL;
     uint32_t k;
@@ -135,13 +144,19 @@ static bool record_ok(const uint32_t *rec)
 
     for (k = 0U; k < (EST_REC_WORDS - 1U); k++)
     {
-        crc ^= rec[k];
+        crc ^= record_word(rec, k);
         for (bit = 0U; bit < 32U; bit++)
         {
             crc = ((crc & 1U) != 0U) ? ((crc >> 1) ^ EST_CRC_POLY) : (crc >> 1);
         }
     }
-    return (rec[0] == EST_REC_VERSION) && (rec[EST_REC_WORDS - 1U] == (uint32_t)~crc);
+    return (uint32_t)~crc;
+}
+
+/* Üretilen kod da aynı denetimi yapar; burada yalnızca estimation_init sonucu bildirebilsin diye var. */
+static bool record_ok(const uint8_t *rec)
+{
+    return (record_word(rec, 0U) == EST_REC_VERSION) && (record_word(rec, EST_REC_WORDS - 1U) == record_crc(rec));
 }
 
 /* Üretilen kodu kayıtsız açılış durumuna getirir. */
@@ -154,6 +169,7 @@ static void start_core(void)
 
     save_pending = false;
     have_record = false;
+    offset_learned = false;
     fail_count = 0U;
 }
 
@@ -172,11 +188,12 @@ bms_status_t estimation_init(const uint8_t *saved, uint32_t len)
         else
         {
             (void)memcpy(bms_karta_giden_U.eski_kayit, saved, EST_SAVE_BYTES);
-            if (!record_ok(bms_karta_giden_U.eski_kayit))
+            if (!record_ok((const uint8_t *)bms_karta_giden_U.eski_kayit))
             {
                 (void)memset(bms_karta_giden_U.eski_kayit, 0, EST_SAVE_BYTES);
                 st = BMS_ERR_CRC;
             }
+            offset_learned = (bms_karta_giden_U.eski_kayit[REC_OFFSET_LEARNED] == 1U);
         }
     }
 
@@ -211,6 +228,7 @@ void estimation_step(const meas_bq_t *bq, bool fets_off, bms_time_ms_t now_ms, e
     {
         save_pending = true;
         have_record = true;
+        offset_learned = (bms_karta_giden_Y.kayit[REC_OFFSET_LEARNED] == 1U);
     }
 
     if (ok && ((out->flags & EST_F_MEAS_INVALID) == 0U))
@@ -231,6 +249,31 @@ void estimation_prepare_shutdown(void)
     {
         bms_karta_giden_U.kapanis = true;
     }
+}
+
+bool estimation_offset_learned(void)
+{
+    return offset_learned;
+}
+
+bms_status_t estimation_clear_offset_learned(uint8_t *record, uint32_t len)
+{
+    const uint32_t not_learned = 0U;
+    uint32_t crc;
+
+    if ((record == NULL) || (len != EST_SAVE_BYTES))
+    {
+        return BMS_ERR_PARAM;
+    }
+    if (!record_ok(record))
+    {
+        return BMS_ERR_CRC;
+    }
+
+    (void)memcpy(&record[REC_OFFSET_LEARNED * sizeof(not_learned)], &not_learned, sizeof(not_learned));
+    crc = record_crc(record);
+    (void)memcpy(&record[(EST_REC_WORDS - 1U) * sizeof(crc)], &crc, sizeof(crc));
+    return BMS_OK;
 }
 
 void estimation_request_reset(void)

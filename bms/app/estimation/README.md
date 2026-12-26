@@ -29,6 +29,10 @@ duramaz. Sonuçlar ve kayıt biçimi aynıdır (sürüm 5, 352 B): flash'taki es
   ölçümünü işler ve kayıt ister. Şu an çağıran yok.
 - `estimation_save_due(out)`: üretilen kod kayıt istediyse bir kez `true`: SoC 1 puan değişti, yeni kapasite ölçüldü, 10 dk geçti
   ya da kapanış istendi.
+- `estimation_clear_offset_learned(record, len)`: saklanan bir kayıtta yalnız "ofset öğrenildi" sözcüğünü (38.) 0 yapar ve
+  CRC'yi yeniler; çalışan durum değişmez. Ofset sıfırlamada Storage görevi kullanır. **Firmware tarafında eklendi:**
+  `estimation_simulink` paketinden `estimation.h/.c` yenilenirse korunmalıdır. Kayıttaki ofset değeri kalır, kalibrasyon
+  ondan başlayarak yeniden yapılır.
 - `estimation_save(buf, len)`: üretilen kodun son hazırladığı kaydı (352 B, CRC-32'li) `buf`'a kopyalar; `buf` NULL ya da kısa
   `BMS_ERR_PARAM`, init yok ya da henüz kayıt istenmedi `BMS_ERR_STATE`. Hizası önemli değil.
 
@@ -62,7 +66,8 @@ kalır (gösterilen SoH yalnız azalır); bunun için CLI `est_reset` kullanıl�
 - **Kart tüketimi, 50 mA:** kartın kendi akımı BQ'nun ölçtüğü `R_SH2`'den geçmez, sabit olarak eklenir. Eski
   `EST_STANDBY_MA` ayarı kalktı: **kartta ölçülünce (KART_TESTLERI #65) değer modelde değiştirilip kod yeniden üretilir.**
 - **Ofset kalibrasyonu:** üç FET art arda en az 500 ms kapalı ve |akım| ≤ 500 mA (ya da ölçüm geçersiz) iken ilk 60 s boyunca
-  ofset öğrenilir (`EST_F_OFFSET_CAL`), sonra yalnızca kart tüketimi sayılır.
+  ofset öğrenilir (`EST_F_OFFSET_CAL`), sonra yalnızca kart tüketimi sayılır. 15 s ölçümden sonra ofset öğrenilmiş sayılır ve hemen
+  kayıt hazırlanır (kaydın 38. sözcüğü 1). `estimation_offset_learned()` bunu bildirir; resetten sonra kayıttaki ofset kullanılır.
 
 ### Dengeleme
 
@@ -84,14 +89,15 @@ için dinlenme (OCV) düzeltmesi pratikte çalışmaz; dengeleme kapanınca (ΔV
 
 - Debug (-O0), bütün firmware, önceki çekirdeğe göre: +4,3 kB kod, +2,5 kB ilk değer verisi, +4,1 kB RAM. Tablolar RAM'dedir
   (modelde ayarlanabilir parametre).
-- -Os: üretilen kod 8,9 kB + 2,5 kB tablo ve parametre, 6,2 kB RAM.
+- -Os: üretilen kod 9,1 kB + 2,5 kB tablo ve parametre, 6,2 kB RAM.
 - Yığın (`.su`, -O0): görev 192 + üretilen kodun en derin zinciri ~650-700 B; toplam ~1 kB / 2 kB (kütüphane hariç). Kartta ölçülmedi.
 - Adım süresi kartta ölçülmedi (KART_TESTLERI #63). Yazılımla yapılan `double` işlemleri vardır.
 
 ## Doğrulama (PC, 26.12.2026)
 
 - `f38b8ab` sürümündeki `estimation.c` + elle yazılmış çekirdek ile aynı BQ örnekleri verildi: 8 simülasyon kaydı ve dengeleme,
-  `est_reset`, bozuk/bayat ölçüm, rastgele kapanma, bozuk kayıt eklenmiş 24 deneme. `est_out_t` ve flash kayıtları bayt bayt aynı.
+  `est_reset`, bozuk/bayat ölçüm, rastgele kapanma, bozuk kayıt eklenmiş 24 deneme. Kayıt geri yüklenmediği sürece `est_out_t` bayt bayt aynı; kayıttan
+  açılınca bilerek farklı (öğrenilmiş ofsete güvenilir).
 - Gerçek `storage.c` ve sahte flash ile kayıt testi 5019, kart tüketimi testi 17, uç durumlar 72 kontrol: hepsi geçti.
 - STM32CubeIDE 1.19 Debug ve Release derlemesi (`f38b8ab` üzerinde): 0 hata, 0 uyarı.
 - **Kartta ve gerçek hücrede denenmedi.**

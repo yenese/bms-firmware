@@ -69,6 +69,14 @@ void estimation_prepare_shutdown(void);
 /* request: herhangi bir görevden, yalnız istek bırakır. apply: Estimation görevinde her adımdan önce; istek varsa ve
  * fets_off ise kestirimi kayıtsız açılıştaki gibi baştan başlatıp true döner, FET açıksa isteği düşürür. Baştan
  * başlayınca bir sonraki estimation_step yeni kaydı hazırlar ve estimation_save_due true döner. */
+/* Akım ofseti öğrenildiyse true (kayıttan gelmiş ya da bu çalışmada öğrenilmiş). estimation_init'ten sonra geçerlidir;
+ * açılışta 20 s kalibrasyon gerekip gerekmediğine bununla karar verilir. */
+bool estimation_offset_learned(void);
+
+/* Saklanan bir kayıtta yalnız "ofset öğrenildi" bilgisini siler ve CRC'yi yeniler; modülün çalışan durumuna dokunmaz.
+ * record NULL ya da len != EST_SAVE_BYTES BMS_ERR_PARAM, geçersiz kayıt BMS_ERR_CRC (tampon değişmez). */
+bms_status_t estimation_clear_offset_learned(uint8_t *record, uint32_t len);
+
 void estimation_request_reset(void);
 bool estimation_apply_reset(bool fets_off);
 

@@ -14,6 +14,7 @@
 | `storage_image_load(image)` | Son kalıcı kaydı okur; eski 352 baytlık kaydı da kabul eder, yoksa `image` sıfırlanır |
 | `storage_log_add_fault(log, mask, uptime_ms)` | Arızayı 8'lik halkaya yazar |
 | `storage_log_count_discharge(total_mah, rest_ma_ms, current_ma, dt_ms)` | Deşarj akımını toplama ekler |
+| `storage_request_reset(reset)` / `storage_take_reset_request()` | Sıfırlama isteğini bırakır (herhangi bir görev) / bir kez alır (Storage görevi) |
 
 `storage_write` yalnız Storage görevinden çağrılır (kilit yok). Kayıtlar yığında değil statik alanda tutulur (2 x 512 bayt).
 
@@ -36,7 +37,20 @@ Yazım (Storage görevi): yeni kestirim kaydı gelince hemen; yalnız günlük d
 `LIM_LOG_WRITE_MIN_MS` (5 s) aralıkla, başarısız yazım aynı aralıkla yinelenir. Henüz yazılmamış arızalar reset'te
 kaybolur.
 
-İlgili gereksinimler: REQ-COM-005, REQ-COM-006.
+## Sıfırlama (CAN `0x08`/`0x09`, CLI `ofs_reset`/`full_reset`)
+
+Storage görevi uygular (`system.c`, `reset_and_restart`); uygulama anında bir FET açıksa istek düşer. Bekleyen arıza olayları
+ve bekleyen kestirim kaydı önce `image`'a alınır, değişiklik `image`'ın kopyasında yapılır:
+
+| İstek | Silinen | Kalan |
+|---|---|---|
+| Ofset | Kestirim kaydındaki "ofset öğrenildi" bilgisi (`estimation_clear_offset_learned`) | SoC, SoH, kapasite, döngü, arıza kayıtları, açılış sayacı |
+| Genel | Kestirim bloğu (`est_len` 0), toplam deşarj | Arıza kayıtları, açılış sayacı |
+
+Kopya flash'a yazılabilirse yazılım reset'i yapılır ve açılışta 20 s ofset kalibrasyonu beklenir; I²t kovası korunur. Yazılamazsa
+kart çalışmaya devam eder, istek düşer ve güncel `image` yeniden yazılır.
+
+İlgili gereksinimler: REQ-COM-005, REQ-COM-006, REQ-SYS-024.
 
 ## Flash kayıt biçimi
 

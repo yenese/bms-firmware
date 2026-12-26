@@ -7,9 +7,9 @@
  *
  * Code generated for Simulink model 'bms_karta_giden'.
  *
- * Model version                  : 1.6
+ * Model version                  : 1.7
  * Simulink Coder version         : 26.2 (R2026b) 22-May-2026
- * C/C++ source code generated on : Sat Dec 26 18:22:31 2026
+ * C/C++ source code generated on : Sat Dec 26 18:50:17 2026
  *
  * Target selection: ert.tlc
  * Embedded hardware selection: ARM Compatible->ARM Cortex-M

@@ -12,8 +12,8 @@
  * ile measurement_init ilk FreeRTOS çağrısından önce yapılır. Supervisor her 100 ms turunda kritik
  * görev bitlerini ve arıza kutularını okuyup supervisor_step'i çağırır; besleme ve LED yönetimi
  * app/supervisor içindedir. Watchdog resetinden sonra açılışta iki yön ON komutu bekler (statemachine_init). Normal
- * açılışta geçerli kestirim kaydı yoksa FET'ler akım ofseti kalibrasyonu için 20 s kapalı kalır, sonra kendiliğinden
- * açılır; kayıt varsa beklenmez. Bu yüzden estimation_init, statemachine_init'ten önce çağrılır.
+ * açılışta kayıtta öğrenilmiş akım ofseti yoksa FET'ler kalibrasyon için 20 s kapalı kalır, sonra kendiliğinden
+ * açılır; varsa beklenmez. Bu yüzden estimation_init, statemachine_init'ten önce çağrılır.
  * Estimation her 100 ms'de son BQ ölçümünü ve FET durumunu okuyup estimation_step'i çağırır; sonuç MB_EST'e,
  * hücre SoC/SoH değerleri pack_cells'e yazılır. Kaydetme zamanı gelince kaydı est_record'a kopyalayıp Storage'ı
  * uyandırır; Storage kaydı kendi kalıcı kaydına kopyalar, kopyalayana kadar (est_save_pending) est_record'a
@@ -21,6 +21,9 @@
  * başlar) ve açılış sayacı artırılır. Toplam deşarjı Estimation geçerli BQ akımından sayar (discharged_mah).
  * CLI est_reset isteğini Estimation uygular (üç FET kapalıysa): kestirim baştan başlar, discharged_mah sıfırlanır ve
  * yeni kayıt Storage'a hemen verilir.
+ * Sıfırlama isteğini (CAN ya da CLI) Storage uygular (üç FET kapalıysa): kalıcı kaydın bir kopyasında yalnız "ofset
+ * öğrenildi" bilgisini ya da kestirim bloğunu ve toplam deşarjı siler, yazar ve yazım başarılıysa yazılım reset'i
+ * yapar. Yazılamazsa istek düşer, kart çalışmaya devam eder ve güncel kayıt yeniden yazılır.
  * ProtFast ve Afe yeni bir arıza biti görünce tüm maskeyi arıza kuyruğuna yazar. Storage en geç 100 ms'de bir
  * çalışır: arızaları halkaya ekler, MB_LOG'u (CLI için) günceller; yeni kestirim kaydında hemen, yalnız günlük
  * değişmişse en çok LIM_LOG_WRITE_MIN_MS'de bir flash'a yazar.
@@ -476,9 +479,32 @@ static void comms_task(void *arg)
     }
 }
 
+static void reset_and_restart(storage_reset_t reset)
+{
+    static storage_image_t reset_image;
+
+    reset_image = image;
+    if (reset == STORAGE_RESET_FULL)
+    {
+        reset_image.est_len = 0U;
+        (void)memset(reset_image.est, 0, sizeof(reset_image.est));
+        reset_image.log.discharged_mah = 0U;
+    }
+    else if (reset_image.est_len != 0U)
+    {
+        (void)estimation_clear_offset_learned(reset_image.est, reset_image.est_len);
+    }
+
+    if (storage_write(&reset_image, (uint16_t)sizeof(reset_image)) == BMS_OK)
+    {
+        bsp_iwdg_reset_mcu();
+    }
+}
+
 static void storage_task(void *arg)
 {
     fault_event_t event;
+    storage_reset_t reset;
     sw_timer_t write_timer;
     bool log_changed = true;
     bool log_unsaved = true;
@@ -507,6 +533,14 @@ static void storage_task(void *arg)
         }
 
         image.log.discharged_mah = discharged_mah;
+
+        reset = storage_take_reset_request();
+        if ((reset != STORAGE_RESET_NONE) &&
+            !bsp_fet_is_on(FET_DSG) && !bsp_fet_is_on(FET_CHG) && !bsp_fet_is_on(FET_PRECHG))
+        {
+            reset_and_restart(reset);
+            log_unsaved = true;
+        }
 
         if (log_changed)
         {
@@ -671,7 +705,7 @@ void system_start(void)
     protection_init(!power_reset);
     bq_protection_init();
     est_status = estimation_init(est_saved ? est_record : NULL, sizeof(est_record));
-    offset_cal_needed = !est_saved || (est_status != BMS_OK);
+    offset_cal_needed = !estimation_offset_learned();
     statemachine_init(iwdg_reset, offset_cal_needed);
 
     if (uart_status == BMS_OK)
@@ -683,7 +717,7 @@ void system_start(void)
         }
         if (offset_cal_needed && !iwdg_reset)
         {
-            (void)bsp_uart_write_str("Kestirim kaydi yok: 20 s ofset kalibrasyonu, FET'ler kapali\r\n");
+            (void)bsp_uart_write_str("Akim ofseti kayitli degil: 20 s kalibrasyon, FET'ler kapali\r\n");
         }
         report_init_error("adc", adc_status);
         report_init_error("flash", flash_status);

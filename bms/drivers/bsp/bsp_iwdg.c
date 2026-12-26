@@ -62,3 +62,8 @@ void bsp_iwdg_read_reset_cause(bool *by_watchdog, bool *by_power_loss)
     }
     __HAL_RCC_CLEAR_RESET_FLAGS();
 }
+
+void bsp_iwdg_reset_mcu(void)
+{
+    NVIC_SystemReset();
+}
