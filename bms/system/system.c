@@ -11,7 +11,9 @@
  * engellemez); Estimation da bit gönderir, Supervisor dört bit de geldiyse IWDG'yi besler. Bütün UART ve driver init işleri
  * ile measurement_init ilk FreeRTOS çağrısından önce yapılır. Supervisor her 100 ms turunda kritik
  * görev bitlerini ve arıza kutularını okuyup supervisor_step'i çağırır; besleme ve LED yönetimi
- * app/supervisor içindedir. Watchdog resetinden sonra açılışta iki yön ON komutu bekler (statemachine_init).
+ * app/supervisor içindedir. Watchdog resetinden sonra açılışta iki yön ON komutu bekler (statemachine_init). Normal
+ * açılışta geçerli kestirim kaydı yoksa FET'ler akım ofseti kalibrasyonu için 20 s kapalı kalır, sonra kendiliğinden
+ * açılır; kayıt varsa beklenmez. Bu yüzden estimation_init, statemachine_init'ten önce çağrılır.
  * Estimation her 100 ms'de son BQ ölçümünü ve FET durumunu okuyup estimation_step'i çağırır; sonuç MB_EST'e,
  * hücre SoC/SoH değerleri pack_cells'e yazılır. Kaydetme zamanı gelince kaydı est_record'a kopyalayıp Storage'ı
  * uyandırır; Storage kaydı kendi kalıcı kaydına kopyalar, kopyalayana kadar (est_save_pending) est_record'a
@@ -643,6 +645,7 @@ void system_start(void)
     bms_status_t can_status;
     bms_status_t est_status;
     bool est_saved = false;
+    bool offset_cal_needed;
     size_t i;
 
     bsp_iwdg_read_reset_cause(&iwdg_reset, &power_reset);
@@ -667,8 +670,9 @@ void system_start(void)
     measurement_init();
     protection_init(!power_reset);
     bq_protection_init();
-    statemachine_init(iwdg_reset);
     est_status = estimation_init(est_saved ? est_record : NULL, sizeof(est_record));
+    offset_cal_needed = !est_saved || (est_status != BMS_OK);
+    statemachine_init(iwdg_reset, offset_cal_needed);
 
     if (uart_status == BMS_OK)
     {
@@ -676,6 +680,10 @@ void system_start(void)
         if (iwdg_reset)
         {
             (void)bsp_uart_write_str("Reset nedeni: IWDG\r\n");
+        }
+        if (offset_cal_needed && !iwdg_reset)
+        {
+            (void)bsp_uart_write_str("Kestirim kaydi yok: 20 s ofset kalibrasyonu, FET'ler kapali\r\n");
         }
         report_init_error("adc", adc_status);
         report_init_error("flash", flash_status);

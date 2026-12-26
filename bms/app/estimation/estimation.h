@@ -2,20 +2,15 @@
  *
  * @brief Kestirim modülü: BQ76952 ölçümünden hücre bazlı SoC (EKF) ve SoH (kapasite) kestirimi.
  *
- * Algoritma core/ altındaki bms_kestirim.c'dir; Simulink modelinde ve PC'de (SIL) doğrulanan kodun
- * değiştirilmemiş kopyasıdır. Bu modül yalnızca adaptördür: meas_bq_t'yi çekirdeğin birimlerine
- * çevirir (mV -> V, mA şarj + -> A deşarj +, 0,1 °C -> °C), geçersiz ya da bayat ölçümü çekirdeğe
- * "ölçüm yok" (NaN) olarak verir, FET durumundan "akım yolu açık" bilgisini üretir, BQ'nun göremediği
- * kart tüketimini (EST_STANDBY_MA) akıma ekler ve çekirdeğin çıktısını est_out_t'ye kopyalar. FreeRTOS ve HAL
- * çağırmaz; kuyruk ve zamanlama system/'in işidir.
+ * Algoritma core/ altındadır ve Simulink modelinden (bms_karta_giden.slx) otomatik üretilir, elle değiştirilmez. Bu
+ * modül yalnızca bağlantıdır: meas_bq_t'yi üretilen kodun birimlerine çevirir (mV -> V, mA şarj + -> A deşarj +,
+ * 0,1 °C -> °C), geçersiz ya da bayat ölçümü "ölçüm yok" (NaN) olarak verir ve sonucu est_out_t'ye kopyalar. BQ'nun
+ * göremediği kart tüketimi (50 mA) ve ofset kalibrasyonunun zamanlaması üretilen kodun içindedir; kart tüketimi
+ * ölçülünce modelde değiştirilip kod yeniden üretilir. FreeRTOS ve HAL çağırmaz; kuyruk ve zamanlama system/'in işidir.
  *
  * estimation_step() tam EST_PERIOD_MS'de bir çağrılır (vTaskDelayUntil): Coulomb sayımı bu süreye
  * güvenir. Kestirim anahtar kararı vermez; est_out_t yalnızca okunur (Comms, StateMachine, Storage).
- * estimation_request_reset() (başka görevden) yalnız istek bırakır; estimation_apply_reset() Estimation görevinde her
- * adımdan önce çağrılır, istek varsa ve fets_off ise kestirimi kayıtsız açılıştaki gibi baştan başlatıp true döner.
- * FET açıksa istek düşürülür.
- *
- * Başlık çekirdeğin tiplerini içermez; kalıcı kayıt dışarıya bayt dizisi olarak verilir.
+ * Başlık üretilen kodun tiplerini içermez; kalıcı kayıt dışarıya bayt dizisi olarak verilir.
  */
 
 #ifndef ESTIMATION_H
@@ -28,15 +23,10 @@
 #include "bms_types.h"
 #include "measurement.h"
 
-#define EST_PERIOD_MS        100U   /* adım süresi; çekirdekte Ts = 0,1 s (doğrulanan değer) */
-#ifndef EST_STANDBY_MA
-#define EST_STANDBY_MA       50     /* kartın pilden çektiği akım, mA; rehberde 35-60, kartta ölçülecek; 0 = eklenmez */
-#endif
-#define EST_SAVE_PERIOD_MS   600000U   /* değişiklik olmasa da 10 dk'da bir kaydedilir */
-#define EST_SAVE_SOC_STEP    0.01f     /* SoC son kayıttan beri 1 puan değiştiyse kaydedilir */
+#define EST_PERIOD_MS        100U   /* adım süresi; üretilen kod bu adımla çalışır, değiştirilemez */
 #define EST_SAVE_BYTES       352U   /* kalıcı kayıt boyutu; 8'in katı (bsp_flash_write) */
 
-/* est_out_t.flags: çekirdeğin BMS_B_* bayraklarıyla aynı değerler */
+/* est_out_t.flags: üretilen kodun bayrak çıkışıyla aynı değerler */
 #define EST_F_RESTED         0x01U  /* hücreler dinlenmiş, SoC OCV'den okunabiliyor */
 #define EST_F_VOLTAGE_USED   0x02U  /* bu adımda gerilim düzeltmesi yapıldı */
 #define EST_F_MEAS_INVALID   0x04U  /* ölçüm geçersizdi: yalnızca sayım */
@@ -72,18 +62,22 @@ bms_status_t estimation_init(const uint8_t *saved, uint32_t len);
  * out NULL ise hiçbir şey yapmaz; init yoksa out sıfır, valid false. */
 void estimation_step(const meas_bq_t *bq, bool fets_off, bms_time_ms_t now_ms, est_out_t *out);
 
-/* Yalnızca gerçek kapanıştan hemen önce (dinlenmede biriken kapasite ölçümünü işler). */
+/* Yalnızca gerçek kapanıştan hemen önce. Bir sonraki estimation_step biriken kapasite ölçümünü işler ve kayıt ister:
+ * ardından estimation_save_due true döner, kayıt estimation_save ile alınır. */
 void estimation_prepare_shutdown(void);
 
+/* request: herhangi bir görevden, yalnız istek bırakır. apply: Estimation görevinde her adımdan önce; istek varsa ve
+ * fets_off ise kestirimi kayıtsız açılıştaki gibi baştan başlatıp true döner, FET açıksa isteği düşürür. Baştan
+ * başlayınca bir sonraki estimation_step yeni kaydı hazırlar ve estimation_save_due true döner. */
 void estimation_request_reset(void);
 bool estimation_apply_reset(bool fets_off);
 
-/* Son kayıttan beri EST_SAVE_PERIOD_MS geçtiyse, SoC EST_SAVE_SOC_STEP değiştiyse ya da yeni kapasite ölçüldüyse true
- * döner ve sayacı yeniden başlatır. Her estimation_step'ten sonra bir kez çağrılır. */
+/* Üretilen kod kayıt istediyse bir kez true döner: SoC 1 puan değişti, yeni kapasite ölçüldü, 10 dk geçti ya da
+ * kapanış istendi. Çağrılmazsa istek saklanır. */
 bool estimation_save_due(const est_out_t *out);
 
-/* Kalıcı kaydı buf'a yazar (CRC-32'li). buf NULL ya da len < EST_SAVE_BYTES BMS_ERR_PARAM,
- * init yok BMS_ERR_STATE. buf'ın hizası önemli değildir. */
+/* Üretilen kodun son hazırladığı kaydı buf'a kopyalar (CRC-32'li). buf NULL ya da len < EST_SAVE_BYTES BMS_ERR_PARAM,
+ * init yok ya da henüz kayıt istenmedi BMS_ERR_STATE. buf'ın hizası önemli değildir. */
 bms_status_t estimation_save(uint8_t *buf, uint32_t len);
 
 #endif /* ESTIMATION_H */

@@ -1,639 +1,2196 @@
 /*
- * bms_kestirim.c  -  Akilli BMS: hucre bazli SoC (EKF) + SoH (kapasite) kestirimi
+ * Academic License - for use in teaching, academic research, and meeting
+ * course requirements at degree granting institutions only.  Not for
+ * government, commercial, or other organizational use.
  *
- * FIKIR (her 0,1 s'de bir, bms_adim):
+ * File: bms_kestirim.c
  *
- *   1) OFSET     Anahtar acikken gercek akim kesin 0'dir -> olculen akim = sensor ofseti.
- *   2) R0        Akim aniden degistiginde gerilim sicramasi / akim sicramasi = ic direnc.
- *                Tablodaki R0'a orani (r0_oran) ogrenilir (yaslanma + sicaklik etkisi).
- *   3) DINLENME  Akim yokken ve olculen gerilim artik degismiyorken (30 s'de < 1 mV) hucre
- *                "dinlenmis" sayilir; o zaman olculen gerilim = OCV'dir. Bilinen kucuk akimin
- *                (kart tuketimi) yol actigi degisim bu sinira sayilmaz.
- *   4) EKF       Her hucre icin ayri filtre, durum x = [SoC; V1]:
- *                  tahmin   : akim sayimi (Coulomb) + RC modeli
- *                  duzeltme : gerilim, YALNIZCA OCV egrisinin dik oldugu yerde kullanilir.
- *                LiFePO4'te SoC %15-%90 arasinda OCV neredeyse duzdur; orada birkac mV'luk
- *                tablo hatasi birkac puan SoC hatasi yapar, bu yuzden gerilime guvenilmez.
- *   5) SoH       Iki guclu dinlenme noktasi (ornegin tam dolu <-> neredeyse bos) arasinda
- *                gecen yuk / SoC farki = hucrenin gercek kapasitesi. Her hucre icin ayri.
- *                Olcumler arasinda kapasite, ogrenilen yaslanma hiziyla azaltilir.
- *   6) CIKIS     Paket SoC, en zayif hucre, kalan Ah, SoH, kalan omur.
+ * Code generated for Simulink model 'bms_karta_giden'.
  *
- * Isaret kurali: akim + ise desarj. V1 desarjda pozitif:  v = OCV(SoC) - V1 - R0*i
+ * Model version                  : 1.6
+ * Simulink Coder version         : 26.2 (R2026b) 22-May-2026
+ * C/C++ source code generated on : Sat Dec 26 18:22:31 2026
+ *
+ * Target selection: ert.tlc
+ * Embedded hardware selection: ARM Compatible->ARM Cortex-M
+ * Code generation objectives: Unspecified
+ * Validation result: Not run
  */
+
+#include <stdint.h>
+#include "bms_karta_giden_types.h"
+#include <stdbool.h>
 #include "bms_kestirim.h"
+#include "rt_nonfinite.h"
+#include "bms_karta_giden_private.h"
 #include <math.h>
 #include <string.h>
+#include "bms_karta_giden.h"
 #include <stddef.h>
 
-/* ---------------------------------------------------------------------------------------- */
-/* Kucuk yardimcilar                                                                        */
-/* ---------------------------------------------------------------------------------------- */
-static float sinirla(float x, float alt, float ust)
-{
-    return (x < alt) ? alt : ((x > ust) ? ust : x);
-}
+/* Forward declaration for local functions */
+static uint32_t bms_karta_giden_bms_crc32(const uint32_t w[88]);
+static void bms_karta_giden_bms_kayit_yukle(sHR9cr3vSG7HOupu46H18vB_bms_k_T *b,
+  float p_soc_kapali_bel, const uint32_t w[88]);
+static float bms_karta_giden_tablo_oku(const float tablo[101], float soc);
+static bool bms_karta_gid_bms_kapasite_isle(sHR9cr3vSG7HOupu46H18vB_bms_k_T *b,
+  float p_sig_ofset, float p_kurtarma_orani, float p_sigma_ocv, float p_esik_soh,
+  float p_dS_min, float p_soh_surec, float p_hiz_esik);
+static float bms_karta_giden_ocv_ters(const float m[101], float v);
+static void bms_karta_giden_egim_bul(float b_r0_oran, const float p_ocv[101],
+  const float p_r0[101], float s, float soc_v, float ig, float *egim, float
+  *egim_kapi);
+static void bms_karta_gid_bms_kestirim_adim(sHR9cr3vSG7HOupu46H18vB_bms_k_T *b,
+  const sbXoWamwnOK43pNuLbWFSWH_bms_k_T *p, const float giris[11], float cikis
+  [24]);
 
-/* Tablo: SoC = 0, 0.01, ... 1 (esit aralikli) -> dogrudan indeks, arama yok */
-float bms_tablo_oku(const float *tablo, float soc)
+/*
+ * Function for MATLAB Function: '<S1>/Kestirim'
+ * function crc = bms_crc32(w)
+ */
+static uint32_t bms_karta_giden_bms_crc32(const uint32_t w[88])
 {
-    float x = sinirla(soc, 0.0f, 1.0f) * (float)(BMS_TABLO_N - 1);
-    int   k = (int)x;
-    if (k >= BMS_TABLO_N - 1) { k = BMS_TABLO_N - 2; }
-    return tablo[k] + (tablo[k + 1] - tablo[k]) * (x - (float)k);
-}
+  int32_t k;
+  int32_t n;
+  uint32_t crc;
 
-/* OCV egrisinin egimi (V / birim SoC): +-0.01 SoC merkezi fark */
-float bms_ocv_egim(const float *ocv, float soc)
-{
-    float sa = (soc + 0.01f > 1.0f) ? 1.0f : soc + 0.01f;
-    float sb = (soc - 0.01f < 0.0f) ? 0.0f : soc - 0.01f;
-    return (bms_tablo_oku(ocv, sa) - bms_tablo_oku(ocv, sb)) / (sa - sb);
-}
+  /* 'bms_crc32:3' crc = intmax('uint32'); */
+  crc = UINT32_MAX;
 
-/* OCV -> SoC (ters tablo). ocv_mono kesin artan olmali (bms_baslat hazirlar). Ikili arama. */
-float bms_ocv_ters(const float *m, float v)
-{
-    int alt = 0, ust = BMS_TABLO_N - 1;
-    if (v <= m[0])   { return 0.0f; }
-    if (v >= m[ust]) { return 1.0f; }
-    while (ust - alt > 1) {
-        int orta = (alt + ust) / 2;
-        if (v >= m[orta]) { alt = orta; } else { ust = orta; }
+  /* 'bms_crc32:4' for k = 1:87 */
+  for (k = 0; k < 87; k++) {
+    /* 'bms_crc32:5' crc = bitxor(crc, w(k)); */
+    crc ^= w[k];
+
+    /* 'bms_crc32:6' for n = 1:32 */
+    for (n = 0; n < 32; n++) {
+      uint32_t son;
+
+      /* 'bms_crc32:7' son = bitand(crc, uint32(1)); */
+      son = crc & 1U;
+
+      /* 'bms_crc32:8' crc = bitshift(crc, -1); */
+      crc >>= 1;
+
+      /* 'bms_crc32:9' if son ~= 0 */
+      if (son != 0U) {
+        /* 'bms_crc32:9' , */
+        /* 'bms_crc32:9' crc = bitxor(crc, uint32(3988292384)); */
+        crc ^= 3988292384U;
+      }
     }
-    return ((float)alt + (v - m[alt]) / (m[ust] - m[alt])) / (float)(BMS_TABLO_N - 1);
+  }
+
+  /* 'bms_crc32:12' crc = bitcmp(crc); */
+  return ~crc;
 }
 
-static bool gecerli_sayi(float x)
+/*
+ * Function for MATLAB Function: '<S1>/Kestirim'
+ * function [b, gecerli] = bms_kayit_yukle(b, p, w)
+ */
+static void bms_karta_giden_bms_kayit_yukle(sHR9cr3vSG7HOupu46H18vB_bms_k_T *b,
+  float p_soc_kapali_bel, const uint32_t w[88])
 {
-    return (x > -1.0e30f) && (x < 1.0e30f);     /* NaN icin iki karsilastirma da yanlistir */
-}
+  double y;
+  float P11[8];
+  float PQ[8];
+  float Q[8];
+  float ref_soc[8];
+  float soc[8];
+  float yas[8];
+  float d[4];
+  float sig;
+  int32_t d_k;
+  uint32_t a;
+  bool x[8];
+  bool b_gecerli;
 
-/* ---------------------------------------------------------------------------------------- */
-/* Varsayilan parametreler (simulasyonda dogrulanan degerler)                               */
-/* ---------------------------------------------------------------------------------------- */
-void bms_param_varsayilan(BmsParam *p)
-{
-    p->ocv  = BMS_OCV_TABLO;
-    p->r0   = BMS_R0_TABLO;
-    p->R1   = 0.004f;            /* yer tutucu: HPPC testiyle olculmeli */
-    p->tau1 = 20.0f;             /* yer tutucu: HPPC testiyle olculmeli */
-    p->Qnom = 2.5f;
-    p->Ts   = 0.1f;
+  /* 'bms_kayit_yukle:3' soc = typecast(w(2:9), 'single'); */
+  memcpy((void *)&soc[0], (void *)&w[1], (size_t)8 * sizeof(float));
 
-    p->soc0   = 0.95f;
-    p->P0_soc = 0.04f;           /* std 0,2  : acilista SoC'yi bilmiyoruz */
-    p->soc_kapali_bel = 0.02f;   /* kapali kalinan surede kendi kendine bosalma vb. */
-    p->P0_v1  = 1.0e-4f;         /* std 10 mV */
+  /* 'bms_kayit_yukle:3' Q  = typecast(w(10:17), 'single'); */
+  memcpy((void *)&Q[0], (void *)&w[9], (size_t)8 * sizeof(float));
 
-    p->q_v1          = 1.0e-7f;
-    p->sig_ofset     = 0.02f;    /* 20 mA */
-    p->kazanc_bel    = 0.01f;    /* %1 */
-    p->Rn            = 1.0e-4f;  /* (10 mV)^2 : gurultu + model hatasi */
-    p->r0_bel        = 0.10f;    /* %10 */
-    p->v1_bel        = 0.30f;    /* %30 (R1 ve tau yer tutucu) */
-    p->tau_kor       = 30.0f;    /* model hatasi ~30 s boyunca ayni yonde kalir */
-    p->esik_yuk      = 0.5f;
-    p->esik_dinlenme = 0.3f;
-    p->kurtarma_orani = 2.0f;
-    p->sigma_ocv     = 0.005f;   /* 5 mV */
-    p->I_adim        = 3.0f;
+  /* 'bms_kayit_yukle:4' PQ  = typecast(w(18:25), 'single'); */
+  memcpy((void *)&PQ[0], (void *)&w[17], (size_t)8 * sizeof(float));
 
-    p->I_dinlenme     = 0.3f;
-    p->t_dinlenme_min = 40.0f;
-    p->t_pencere      = 30.0f;
-    p->dV_kararli     = 0.001f;  /* 1 mV / 30 s */
-    p->tau_vf         = 10.0f;
+  /* 'bms_kayit_yukle:4' P11 = typecast(w(26:33), 'single'); */
+  memcpy((void *)&P11[0], (void *)&w[25], (size_t)8 * sizeof(float));
 
-    p->sigma_i = 0.05f;
-    p->Pb0     = 0.01f;          /* (100 mA)^2 */
-    p->q_ofset = 1.0e-10f;
+  /* 'bms_kayit_yukle:5' ref_soc = typecast(w(63:70), 'single'); */
+  memcpy((void *)&ref_soc[0], (void *)&w[62], (size_t)8 * sizeof(float));
 
-    p->esik_soh      = 0.3f;
-    p->dS_min        = 0.5f;
-    p->PQ0           = 0.0625f;  /* (0,25 Ah)^2 = %10 */
-    p->soh_surec     = 0.025f;
-    p->hiz0          = 2.95e-5f; /* uretici egrisi: 1000 cevrimde %5,9 */
-    p->hiz_esik      = 0.01f;
-    p->tau_soh       = 3600.0f;
-    p->T_kap_min     = 10.0f;
-    p->T_kap_max     = 45.0f;
-    p->kap_sicak_bel = 0.02f;    /* T_kap_max ustunde alinan SoC okumasina eklenen belirsizlik */
-    p->soh_omur_sonu = 0.80f;
+  /* 'bms_kayit_yukle:5' yas = typecast(w(79:86), 'single'); */
+  memcpy((void *)&yas[0], (void *)&w[78], (size_t)8 * sizeof(float));
 
-    p->r0_kazanc = 0.1f;
+  /* 'bms_kayit_yukle:6' gecerli = w(1) == uint32(5) && w(88) == bms_crc32(w); */
+  if (w[0] == 5U) {
+    b_gecerli = (w[87] == bms_karta_giden_bms_crc32(w));
+  } else {
+    b_gecerli = false;
+  }
 
-    p->V_min_gecerli = 1.0f;
-    p->V_max_gecerli = 4.5f;
-    p->I_max_gecerli = 500.0f;
-}
-
-/* ---------------------------------------------------------------------------------------- */
-/* Baslatma                                                                                 */
-/* ---------------------------------------------------------------------------------------- */
-void bms_baslat(BmsKestirim *b, const BmsParam *p, const BmsKalici *kayit)
-{
-    int  k;
-    bool yukle = (kayit != NULL) && bms_kalici_gecerli(kayit);
-
-    memset(b, 0, sizeof(*b));
-    b->p = *p;
-    b->a = expf(-p->Ts / p->tau1);
-    b->n_kor = (p->tau_kor > p->Ts) ? p->tau_kor / p->Ts : 1.0f;
-
-    /* Ters arama icin OCV tablosunu kesin artan yap (olcum tablosunda kucuk inisler olabilir) */
-    b->ocv_mono[0] = p->ocv[0];
-    for (k = 1; k < BMS_TABLO_N; k++) {
-        float v = p->ocv[k];
-        if (v < b->ocv_mono[k - 1] + 1.0e-6f) { v = b->ocv_mono[k - 1] + 1.0e-6f; }
-        b->ocv_mono[k] = v;
+  /* 'bms_kayit_yukle:7' if gecerli */
+  if (b_gecerli) {
+    /* 'bms_kayit_yukle:8' gecerli = all(soc >= 0 & soc <= 1) && all(Q > single(0.1) & Q < single(100)) && all(PQ >= 0 & PQ < single(1e4)) ... */
+    /* 'bms_kayit_yukle:9'         && all(P11 >= 0 & P11 <= 1) && all(ref_soc >= 0 & ref_soc <= 1) && all(yas >= 0 & yas < single(1e10)); */
+    for (d_k = 0; d_k < 8; d_k++) {
+      sig = soc[d_k];
+      x[d_k] = ((sig >= 0.0F) && (sig <= 1.0F));
     }
 
-    for (k = 0; k < BMS_NS; k++) {
-        b->soc[k] = yukle ? (double)kayit->soc[k] : (double)p->soc0;
-        b->Q[k]   = yukle ? kayit->Q[k]  : p->Qnom;
-        b->PQ[k]  = yukle ? kayit->PQ[k] : p->PQ0;
-        if (yukle) {
-            /* Kayitli SoC'ye guven, ama kapali kalinan surede olanlar bilinmiyor: belirsizligi artir */
-            float sig = sqrtf(kayit->P11[k]) + p->soc_kapali_bel;
-            b->P11[k] = (sig > 0.5f) ? 0.25f : sig * sig;
+    b_gecerli = true;
+    d_k = 0;
+    while (d_k < 8) {
+      if (!x[d_k]) {
+        b_gecerli = false;
+        break;
+      } else {
+        d_k++;
+      }
+    }
+
+    if (b_gecerli) {
+      b_gecerli = true;
+      d_k = 0;
+      while (d_k < 8) {
+        if (!(Q[d_k] > 0.1F) || !(Q[d_k] < 100.0F)) {
+          b_gecerli = false;
+          break;
         } else {
-            b->P11[k] = p->P0_soc;
+          d_k++;
         }
-        b->P22[k] = p->P0_v1;
-        b->Q_olc[k] = b->Q[k];
-    }
-    b->ofset   = yukle ? kayit->ofset   : 0.0f;
-    b->Pb      = p->Pb0;
-    b->r0_oran = yukle ? kayit->r0_oran : 1.0f;
-    b->hiz     = yukle ? kayit->hiz     : p->hiz0;
-    b->soh_goster = yukle ? kayit->soh_goster : 1.0f;
-    if (yukle) {
-        b->Ah_top       = kayit->Ah_top;
-        b->n_guclu      = kayit->n_guclu;
-        b->Q_guclu      = kayit->Q_guclu;
-        b->Ah_top_guclu = kayit->Ah_top_guclu;
-        b->Ah           = kayit->Ah;
-        for (k = 0; k < BMS_NS; k++) {
-            b->Ah_top_olc[k] = kayit->Ah_top;
-            b->ref_var[k]    = ((kayit->ref_var >> k) & 1u) != 0u;     /* kapasite olcumu yarim kalmasin */
-            b->ref_soc[k]    = kayit->ref_soc[k];
-            b->ref_sig[k]    = kayit->ref_sig[k];
-            b->ref_Ah[k]     = kayit->ref_Ah[k];
-            b->ref_zaman[k]  = -(double)kayit->ref_yas[k];   /* zaman 0'dan baslar: referans onceki calismadan */
-        }
-    } else {
-        b->Q_guclu = p->Qnom;
-    }
+      }
 
-    /* Acilis: hucrelerin dinlenmis oldugu VARSAYILMAZ (yuk altinda sifirlanmis olabilir).
-       Gerilim bir pencere boyunca (t_pencere) sabit kalirsa dinlenmis sayilir ve SoC OCV'den okunur. */
-    b->t_dinlenme = p->t_dinlenme_min;
-    b->kararli    = false;
-    b->t_adim     = 1.0e4f;
-}
-
-/* ---------------------------------------------------------------------------------------- */
-/* SoH: dinlenme bittiginde biriken adaylari isle                                           */
-/* Kapasite = iki dinlenme noktasi arasinda gecen yuk / SoC farki                            */
-/* ---------------------------------------------------------------------------------------- */
-static bool kapasite_isle(BmsKestirim *b)
-{
-    const BmsParam *p = &b->p;
-    const float sig_guclu = p->sigma_ocv / p->esik_soh;      /* "guclu" (dik bolge) SoC okumasi siniri */
-    int   k, n_guclu_olcum = 0;
-    bool  islendi = false;
-
-    for (k = 0; k < BMS_NS; k++) {
-        bool aday_guclu;
-        if (!b->aday_var[k]) { continue; }
-        aday_guclu = (b->aday_sig[k] <= sig_guclu);
-        if (b->ref_var[k]) {
-            float dS = fabsf(b->aday_soc[k] - b->ref_soc[k]);
-            if (dS > p->dS_min) {
-                float Qy   = (float)fabs(b->aday_Ah[k] - b->ref_Ah[k]) / dS;
-                /* Olcumun varyansi: (1) iki SoC okumasinin belirsizligi,
-                                     (2) iki nokta arasinda akim sayiminin kaymasi (ofset x sure) */
-                float sAh  = (p->sig_ofset + sqrtf(b->Pb)) * (float)((b->aday_zaman[k] - b->ref_zaman[k]) / 3600.0);
-                float RQ   = (Qy * Qy * (b->aday_sig[k] * b->aday_sig[k] + b->ref_sig[k] * b->ref_sig[k]) + sAh * sAh) / (dS * dS);
-                float fark = Qy - b->Q[k];
-                if (aday_guclu && (b->ref_sig[k] <= sig_guclu)) {
-                    /* GUCLU OLCUM (iki nokta da dik bolgede): her zaman kullanilir */
-                    float PQ = b->PQ[k] + p->soh_surec * p->soh_surec;   /* arada yaslanmis olabilir */
-                    if (fark * fark <= 9.0f * (PQ + RQ)) {                /* 3 sigma aykiri olcum kapisi */
-                        float K = PQ / (PQ + RQ);                         /* Kalman agirligi */
-                        b->Q[k]  += K * fark;
-                        b->PQ[k]  = (1.0f - K) * PQ;
-                        b->Q_olc[k]      = b->Q[k];
-                        b->Ah_top_olc[k] = b->Ah_top;
-                        islendi = true;
-                        if (RQ < p->hiz_esik * p->hiz_esik) { n_guclu_olcum++; }
-                    } else {
-                        b->PQ[k] = PQ;                                    /* reddedildi: belirsizlik artar */
-                    }
-                } else if (b->PQ[k] > p->kurtarma_orani * p->kurtarma_orani * RQ) {
-                    /* KABA OLCUM (bir nokta duz bolgede veya sicakken alinmis): yalnizca kapasiteyi
-                       bundan belirgin sekilde daha kotu biliyorsak kullanilir (ornek: BMS yaslanmis bir
-                       pakete ilk kez takildi). Sistematik hata tasiyabilecegi icin tekrar tekrar
-                       kullanilmaz: belirsizlik olcumunkinin altina indirilmez. */
-                    float K = b->PQ[k] / (b->PQ[k] + RQ);
-                    b->Q[k]  += K * fark;
-                    b->PQ[k]  = (1.0f - K) * b->PQ[k];
-                    if (b->PQ[k] < RQ) { b->PQ[k] = RQ; }
-                    b->Q_olc[k]      = b->Q[k];
-                    b->Ah_top_olc[k] = b->Ah_top;
-                    islendi = true;
-                }
-            }
-        }
-        /* Referansi yenile: guclu nokta her zaman; zayif nokta ancak eldeki referans daha iyi degilse
-           (guclu bir referans, araya giren zayif noktalar yuzunden kaybedilmesin) */
-        if (aday_guclu || !b->ref_var[k] || ((b->ref_sig[k] > sig_guclu) && (b->aday_sig[k] <= b->ref_sig[k]))) {
-            b->ref_var[k]   = true;
-            b->ref_soc[k]   = b->aday_soc[k];
-            b->ref_sig[k]   = b->aday_sig[k];
-            b->ref_Ah[k]    = b->aday_Ah[k];
-            b->ref_zaman[k] = b->aday_zaman[k];
-        }
-        b->aday_var[k] = false;
-    }
-
-    /* Yaslanma hizi: tum hucreler guclu olculduyse, bir onceki guclu olcumle karsilastir */
-    if (n_guclu_olcum == BMS_NS) {
-        float Qort = 0.0f;
-        for (k = 0; k < BMS_NS; k++) { Qort += b->Q[k]; }
-        Qort /= (float)BMS_NS;
-        if (b->n_guclu >= 1u && b->Ah_top > b->Ah_top_guclu + 1.0) {
-            float hiz_yeni = (b->Q_guclu - Qort) / (float)(b->Ah_top - b->Ah_top_guclu);
-            if (hiz_yeni < 0.0f) { hiz_yeni = 0.0f; }
-            b->hiz = 0.5f * b->hiz + 0.5f * hiz_yeni;       /* olculen hiz ile onceki tahmini harmanla */
-        }
-        b->n_guclu++;
-        b->Q_guclu      = Qort;
-        b->Ah_top_guclu = b->Ah_top;
-    }
-    return islendi;
-}
-
-/* Yuk altinda hucre gerilimi modeli (V1 haric):  h(s) = OCV(s) - R0(s)*i */
-static float model_h(const BmsKestirim *b, float s, float ig)
-{
-    return bms_tablo_oku(b->p.ocv, s) - bms_tablo_oku(b->p.r0, s) * b->r0_oran * ig;
-}
-
-/* ---------------------------------------------------------------------------------------- */
-/* Ana adim                                                                                 */
-/* ---------------------------------------------------------------------------------------- */
-void bms_adim(BmsKestirim *b, const BmsGiris *g, BmsCikis *c)
-{
-    const BmsParam *p = &b->p;
-    const float Ts = p->Ts;
-    float   ig;                  /* ofseti duzeltilmis akim, A */
-    float   vort = 0.0f;         /* ortalama hucre gerilimi */
-    float   soc_ort_f;
-    float   soc_v[BMS_NS], sig_v[BMS_NS];
-    bool    v_gecerli = true, i_gecerli, akim_yok, dinlenmis, adim_bekle;
-    uint8_t bayrak = 0u;
-    int     k;
-
-    b->zaman += (double)Ts;
-
-    /* ---- 0) Olcum gecerliligi --------------------------------------------------------- */
-    i_gecerli = gecerli_sayi(g->akim) && (fabsf(g->akim) <= p->I_max_gecerli);
-    for (k = 0; k < BMS_NS; k++) {
-        if (!gecerli_sayi(g->v_hucre[k]) || g->v_hucre[k] < p->V_min_gecerli || g->v_hucre[k] > p->V_max_gecerli) {
-            v_gecerli = false;
-        }
-        vort += g->v_hucre[k];
-    }
-    vort /= (float)BMS_NS;
-    if (!i_gecerli || !v_gecerli) { bayrak |= BMS_B_OLCUM_HATASI; }
-
-    /* ---- 1) Akim ofseti: anahtar acikken olculen akim = ofset (skaler Kalman) ---------- */
-    b->Pb += p->q_ofset;
-    if (g->anahtar_acik && i_gecerli) {
-        float K = b->Pb / (b->Pb + p->sigma_i * p->sigma_i);
-        b->ofset += K * (g->akim - b->ofset);
-        b->Pb     = (1.0f - K) * b->Pb;
-        bayrak |= BMS_B_OFSET_KAL;
-    }
-    if (g->anahtar_acik)  { ig = 0.0f; }                 /* akim yolu acik: gercek akim kesin 0 */
-    else if (i_gecerli)   { ig = g->akim - b->ofset; }
-    else                  { ig = b->i_onceki; }          /* gecersiz olcum: son degeri tut */
-
-    /* ---- 2) R0 ogrenme: akim adiminda  R = -dV/dI ------------------------------------- */
-    soc_ort_f = 0.0f;
-    for (k = 0; k < BMS_NS; k++) { soc_ort_f += (float)b->soc[k]; }
-    soc_ort_f /= (float)BMS_NS;
-    if (b->onceki_var && v_gecerli && i_gecerli) {
-        float di = ig - b->i_onceki;
-        if (fabsf(di) > p->I_adim) {
-            float oran = (-(vort - b->vort_onceki) / di) / bms_tablo_oku(p->r0, soc_ort_f);
-            if (oran > 0.3f && oran < 5.0f) {
-                b->r0_oran += p->r0_kazanc * (oran - b->r0_oran);
-            }
-            b->t_adim = 0.0f;
-        } else if (b->t_adim < 1.0e4f) {
-            b->t_adim += Ts;
-        }
-    }
-    /* Akim adimindan hemen sonraki ornekte akim ve gerilim ayni ana ait olmayabilir -> bekle */
-    adim_bekle = (b->t_adim < 1.5f * Ts);
-
-    /* ---- 3) Dinlenme algilama --------------------------------------------------------- */
-    akim_yok = (fabsf(ig) < p->I_dinlenme);
-    if (akim_yok && v_gecerli) {
-        bool  yeni = (b->t_dinlenme <= 0.0f) || !b->onceki_var;
-        bool  ilk_ref, pencere_doldu;
-        float en_buyuk_degisim = 0.0f, alfa;
-        if (yeni) {                                      /* dinlenme yeni basladi */
-            b->n_filtre  = 0.0f;
-            b->t_pencere = -p->tau_vf;                   /* ilk referans, filtre oturduktan sonra alinir */
-            b->kararli   = false;
-        }
-        /* Gurultuyu azaltan filtre: basta duz ortalama (hizli oturur), sonra ustel (tau_vf) */
-        b->n_filtre += 1.0f;
-        alfa = 1.0f / b->n_filtre;
-        if (alfa < Ts / p->tau_vf) { alfa = Ts / p->tau_vf; b->n_filtre -= 1.0f; }
-        ilk_ref = (b->t_pencere < 0.0f);
-        b->t_pencere += Ts;
-        ilk_ref = ilk_ref && (b->t_pencere >= 0.0f);
-        pencere_doldu = (b->t_pencere >= p->t_pencere);
-        for (k = 0; k < BMS_NS; k++) {
-            /* Olculen gerilim (+ kucuk akim varsa R0*i). RC modeli (V1) bilerek KULLANILMAZ:
-               "dinlendi mi" karari modele degil, dogrudan olcume dayanmali. */
-            float ocv_olc = g->v_hucre[k] + bms_tablo_oku(p->r0, (float)b->soc[k]) * b->r0_oran * ig;
-            b->ocv_f[k] += alfa * (ocv_olc - b->ocv_f[k]);
-            if (pencere_doldu) {
-                /* Bilinen kucuk akim (kart tuketimi) SoC'yi, o da OCV'yi degistirir. Tam dolu hucrede egri
-                   cok dik oldugu icin 50 mA bile 30 s'de birkac mV eder; bu, hucrenin dinlenmedigini
-                   gostermez. Degisim 0 ile beklenen (bek) arasindaysa akimla aciklanir, yalnizca
-                   disinda kalan kisim sayilir. Akim 0 ise bek = 0: olcut |d| < dV_kararli olur. */
-                float d   = b->ocv_f[k] - b->ocv_ref[k];
-                float s0  = bms_ocv_ters(b->ocv_mono, b->ocv_ref[k]);
-                float dS  = (float)(b->Ah - b->Ah_pencere) / b->Q[k];
-                float bek = bms_tablo_oku(b->ocv_mono, s0 - dS) - bms_tablo_oku(b->ocv_mono, s0);
-                d = fabsf(d - sinirla(d, (bek < 0.0f) ? bek : 0.0f, (bek > 0.0f) ? bek : 0.0f));
-                if (d > en_buyuk_degisim) { en_buyuk_degisim = d; }
-            }
-            if (ilk_ref || pencere_doldu) { b->ocv_ref[k] = b->ocv_f[k]; }
-        }
-        if (ilk_ref || pencere_doldu) { b->Ah_pencere = b->Ah; }
-        if (b->t_dinlenme < 1.0e4f) { b->t_dinlenme += Ts; }
-        if (pencere_doldu) {                             /* pencere boyunca gerilim degismediyse: kararli */
-            if (en_buyuk_degisim < p->dV_kararli) { b->kararli = true; }
-            b->t_pencere = 0.0f;
-        }
-    } else if (!akim_yok) {
-        if (b->t_dinlenme > 0.0f) {                      /* dinlenme bitti: kapasite adaylarini isle */
-            if (kapasite_isle(b)) { bayrak |= BMS_B_KAPASITE_OLC; }
-        }
-        b->t_dinlenme = 0.0f;
-        b->kararli    = false;
-    } else {
-        /* akim yok ama gerilim olcumu gecersiz: bekle */
-    }
-    dinlenmis = akim_yok && v_gecerli && b->kararli && (b->t_dinlenme >= p->t_dinlenme_min);
-    if (dinlenmis) { bayrak |= BMS_B_DINLENMIS; }
-
-    /* ---- 4) Yuk sayaclari ve kapasitenin yaslandirilmasi ------------------------------ */
-    b->Ah     += (double)ig * (double)Ts / 3600.0;
-    b->Ah_top += fabs((double)ig) * (double)Ts / 3600.0;
-    for (k = 0; k < BMS_NS; k++) {
-        float Q = b->Q_olc[k] - b->hiz * (float)(b->Ah_top - b->Ah_top_olc[k]);
-        b->Q[k] = (Q < 0.3f * p->Qnom) ? 0.3f * p->Qnom : Q;
-    }
-
-    /* ---- 5) Hucre basina EKF ---------------------------------------------------------- */
-    for (k = 0; k < BMS_NS; k++) {
-        float s, r0k, ocv_s, z_ocv, egim, egim_kapi, R, e;
-        float adim_basi = Ts / (3600.0f * b->Q[k]);
-
-        /* 5a) Tahmin: Coulomb sayimi + RC */
-        b->soc[k] -= (double)adim_basi * (double)ig;
-        b->v1[k]   = b->a * b->v1[k] + p->R1 * (1.0f - b->a) * ig;
-        b->P12[k]  = b->a * b->P12[k];
-        b->P22[k]  = b->a * b->a * b->P22[k] + p->q_v1;
-        if (!g->anahtar_acik) {
-            /* SoC belirsizligi: akim hatasi (ofset + kazanc) ve kapasite hatasi yonlu hatalardir,
-               bu yuzden standart sapma zamanla DOGRUSAL buyur (rastgele gurultu gibi karekok degil). */
-            float sig = sqrtf(b->P11[k])
-                      + adim_basi * (p->sig_ofset + sqrtf(b->Pb)                 /* ofset (kalibre edilmediyse buyuk) */
-                                     + fabsf(ig) * (p->kazanc_bel + sqrtf(b->PQ[k]) / b->Q[k]));
-            b->P11[k] = (sig > 0.5f) ? 0.25f : sig * sig;
+      if (b_gecerli) {
+        for (d_k = 0; d_k < 8; d_k++) {
+          sig = PQ[d_k];
+          x[d_k] = ((sig >= 0.0F) && (sig < 10000.0F));
         }
 
-        s     = sinirla((float)b->soc[k], 0.0f, 1.0f);
-        r0k   = bms_tablo_oku(p->r0, s) * b->r0_oran;
-        ocv_s = bms_tablo_oku(p->ocv, s);
+        b_gecerli = true;
+        d_k = 0;
+        while (d_k < 8) {
+          if (!x[d_k]) {
+            b_gecerli = false;
+            break;
+          } else {
+            d_k++;
+          }
+        }
 
-        if (dinlenmis) {
-            /* 5b) DINLENMIS HUCRE: olculen (filtreli) gerilim = OCV -> SoC tablodan dogrudan okunur.
-                   Okumanin belirsizligi: OCV +-sigma_ocv oynarsa SoC ne kadar oynar? Dik bolgede
-                   binde birkac, duz bolgede birkac puan. */
-            float z = b->ocv_f[k];
-            sig_v[k] = 0.5f * (bms_ocv_ters(b->ocv_mono, z + p->sigma_ocv) - bms_ocv_ters(b->ocv_mono, z - p->sigma_ocv));
-            if (sig_v[k] < 0.001f) { sig_v[k] = 0.001f; }
-            soc_v[k] = bms_ocv_ters(b->ocv_mono, z);
-            /* Kullan:  (a) okuma gucluyse (dik bolge) her zaman;
-                        (b) okuma zayifsa (duz bolge) yalnizca kendi tahminimiz ondan belirgin sekilde
-                            daha belirsizse. Ornek: kayitli veri olmadan %50'de acilis. Boylece duz
-                            bolgedeki birkac mV'luk tablo hatasi iyi bir tahmini bozamaz. */
-            if (v_gecerli && ((sig_v[k] <= p->sigma_ocv / p->esik_dinlenme)
-                              || (b->P11[k] > p->kurtarma_orani * p->kurtarma_orani * sig_v[k] * sig_v[k]))) {
-                float S, K1, K2;
-                R  = sig_v[k] * sig_v[k];
-                S  = b->P11[k] + R;
-                K1 = b->P11[k] / S;
-                K2 = b->P12[k] / S;
-                e  = soc_v[k] - s;
-                b->soc[k] += (double)(K1 * e);
-                b->v1[k]  += K2 * e;
-                b->P22[k] -= K2 * b->P12[k];
-                b->P12[k] -= K1 * b->P12[k];
-                b->P11[k] -= K1 * b->P11[k];
-                /* Ayni OCV'yi tekrar tekrar okumak yeni bilgi degildir (tablo hatasi sabittir):
-                   belirsizlik, tek bir okumanin belirsizliginin altina inmesin. */
-                if (b->P11[k] < R)       { b->P11[k] = R; }
-                if (b->P22[k] < 1.0e-9f) { b->P22[k] = 1.0e-9f; }
-                bayrak |= BMS_B_GERILIM_KULL;
-            }
-            /* SoH icin aday referans noktasi (dinlenme bitince islenir: kapasite_isle).
-               Soguk hucrede kullanilabilir kapasite belirgin duser -> o okuma kullanilmaz.
-               Sicak hucrede okuma kaba sayilir (ek belirsizlik). */
-            if (v_gecerli && (g->sicaklik >= p->T_kap_min)) {
-                b->aday_var[k]   = true;
-                b->aday_soc[k]   = soc_v[k];
-                b->aday_sig[k]   = sig_v[k] + ((g->sicaklik > p->T_kap_max) ? p->kap_sicak_bel : 0.0f);
-                b->aday_Ah[k]    = b->Ah;
-                b->aday_zaman[k] = b->zaman;
-            }
-        } else {
-            /* 5c) YUK ALTINDA: olcumun gosterdigi OCV = v + V1 + R0*i  (EKF, H = [egim, -1]) */
-            float e_r0 = p->r0_bel * r0k * ig;
-            float e_v1 = p->v1_bel * b->v1[k];
-            z_ocv = g->v_hucre[k] + b->v1[k] + r0k * ig;
-            /* Model hatasi (R0 ve V1 yanlis biliniyor) rastgele gurultu DEGILDIR: art arda gelen
-               orneklerde ayni yondedir. Her ornegi bagimsiz bir olcum saymak, filtrenin ayni hatayi
-               yuzlerce kez "dogrulayip" SoC'yi yanlis yere cekmesine yol acar (75 A darbede gorulen).
-               Bu yuzden model hatasi varyansi, hatanin ayni kaldigi ornek sayisiyla (n_kor) carpilir:
-               n_kor ornek birlikte, tek bir bagimsiz olcum kadar bilgi tasir. */
-            R = p->Rn + b->n_kor * (e_r0 * e_r0 + e_v1 * e_v1);
-            soc_v[k] = bms_ocv_ters(b->ocv_mono, z_ocv);
+        if (b_gecerli) {
+          for (d_k = 0; d_k < 8; d_k++) {
+            sig = P11[d_k];
+            x[d_k] = ((sig >= 0.0F) && (sig <= 1.0F));
+          }
 
-            /* Egim = gerilimin SoC'ye duyarliligi, dh/ds, h(s) = OCV(s) - R0(s)*i.
-               - R0 da SoC'ye baglidir (bosa yakin hizla artar). Bu terim onemlidir: bos bolgede SARJ
-                 olurken OCV yukselir ama R0*|i| azalir; ikisi birbirini goturur ve gerilim SoC
-                 hakkinda bilgi tasimaz. Yalnizca OCV egimine bakilirsa filtre %10 dirseginde takilir.
-               - Tahmin ile olcumun gosterdigi nokta ARASINDAKI egim (kiris) kullanilir: tahmin duz
-                 bolgede kalmis olsa bile hucre dirsege girdiyse egim buyuk cikar. */
-            if (fabsf(soc_v[k] - s) > 0.01f) {
-                egim = (model_h(b, soc_v[k], ig) - model_h(b, s, ig)) / (soc_v[k] - s);
-                egim_kapi = egim;
+          b_gecerli = true;
+          d_k = 0;
+          while (d_k < 8) {
+            if (!x[d_k]) {
+              b_gecerli = false;
+              break;
             } else {
-                /* Yerel egim. Egri bir dirsekte kirilir (bir yani dik, bir yani duz); dogrusallastirma
-                   ancak tahminin IKI yaninda da egim yeterliyse gecerlidir -> kapi icin kucuk olan. */
-                float sa = (s + 0.01f > 1.0f) ? 1.0f : s + 0.01f;
-                float sb = (s - 0.01f < 0.0f) ? 0.0f : s - 0.01f;
-                float h0 = model_h(b, s, ig), ha = model_h(b, sa, ig), hb = model_h(b, sb, ig);
-                float ileri = (sa > s) ? (ha - h0) / (sa - s) : 1.0e9f;
-                float geri  = (s > sb) ? (h0 - hb) / (s - sb) : 1.0e9f;
-                egim      = (ha - hb) / (sa - sb);
-                egim_kapi = (ileri < geri) ? ileri : geri;
+              d_k++;
+            }
+          }
+
+          if (b_gecerli) {
+            for (d_k = 0; d_k < 8; d_k++) {
+              sig = ref_soc[d_k];
+              x[d_k] = ((sig >= 0.0F) && (sig <= 1.0F));
             }
 
-            /* Duzeltme: yalnizca egim yeterince dikse (gerilim SoC hakkinda bilgi tasiyorsa) */
-            if (v_gecerli && (egim_kapi >= p->esik_yuk) && (egim >= p->esik_yuk) && !adim_bekle) {
-                float HP1 = egim * b->P11[k] - b->P12[k];             /* H = [egim, -1] */
-                float HP2 = egim * b->P12[k] - b->P22[k];
-                float S   = egim * HP1 - HP2 + R;
-                float K1  = HP1 / S;
-                float K2  = HP2 / S;
-                float taban = (p->sigma_ocv / egim) * (p->sigma_ocv / egim);
-                e = z_ocv - ocv_s;                                     /* yenilik (olcum - model) */
-                b->soc[k] += (double)(K1 * e);
-                b->v1[k]  += K2 * e;
-                b->P11[k] -= K1 * HP1;
-                b->P12[k] -= K1 * HP2;
-                b->P22[k] -= K2 * HP2;
-                if (b->P11[k] < taban)   { b->P11[k] = taban; }       /* tablo hatasi sabittir (yukari bkz.) */
-                if (b->P22[k] < 1.0e-9f) { b->P22[k] = 1.0e-9f; }
-                bayrak |= BMS_B_GERILIM_KULL;
+            b_gecerli = true;
+            d_k = 0;
+            while (d_k < 8) {
+              if (!x[d_k]) {
+                b_gecerli = false;
+                break;
+              } else {
+                d_k++;
+              }
             }
-        }
-        if (b->soc[k] < 0.0) { b->soc[k] = 0.0; }
-        if (b->soc[k] > 1.0) { b->soc[k] = 1.0; }
-    }
 
-    /* ---- 6) Cikislar ------------------------------------------------------------------ */
-    {
-        float soc_top = 0.0f, Q_top = 0.0f, P_top = 0.0f, hedef;
-        float kalan = 1.0e9f;
-        c->soc_min = 1.0f; c->soc_max = 0.0f; c->soh_min = 1.0e9f; c->zayif_hucre = 0u;
-        for (k = 0; k < BMS_NS; k++) {
-            float s = (float)b->soc[k];
-            c->soc_hucre[k] = s;
-            c->Q_hucre[k]   = b->Q[k];
-            soc_top += s; Q_top += b->Q[k]; P_top += b->P11[k];
-            if (s < c->soc_min) { c->soc_min = s; }
-            if (s > c->soc_max) { c->soc_max = s; }
-            if (s * b->Q[k] < kalan) { kalan = s * b->Q[k]; }
-            if (b->Q[k] / p->Qnom < c->soh_min) { c->soh_min = b->Q[k] / p->Qnom; c->zayif_hucre = (uint8_t)k; }
-        }
-        c->soc       = soc_top / (float)BMS_NS;
-        c->soc_sigma = sqrtf(P_top / (float)BMS_NS);
-        c->kalan_Ah  = kalan;
+            if (b_gecerli) {
+              for (d_k = 0; d_k < 8; d_k++) {
+                sig = yas[d_k];
+                x[d_k] = ((sig >= 0.0F) && (sig < 1.0E+10F));
+              }
 
-        /* Gosterilen SoH: olcume ani atlamaz, yavasca yaklasir; batarya genclesmez (yalnizca azalir) */
-        hedef = Q_top / ((float)BMS_NS * p->Qnom);
-        if (hedef < b->soh_goster) {
-            b->soh_goster += (Ts / p->tau_soh) * (hedef - b->soh_goster);
-        }
-        c->soh = b->soh_goster;
-
-        /* Kalan omur: bu yaslanma hiziyla SoH omur sonu sinirina kac esdeger tam cevrimde iner */
-        if (b->hiz > 1.0e-9f) {
-            float kalan_kap = Q_top / (float)BMS_NS - p->soh_omur_sonu * p->Qnom;
-            c->kalan_cevrim = (kalan_kap > 0.0f) ? kalan_kap / b->hiz / (2.0f * p->Qnom) : 0.0f;
+              b_gecerli = true;
+              d_k = 0;
+              while (d_k < 8) {
+                if (!x[d_k]) {
+                  b_gecerli = false;
+                  break;
+                } else {
+                  d_k++;
+                }
+              }
+            } else {
+              b_gecerli = false;
+            }
+          } else {
+            b_gecerli = false;
+          }
         } else {
-            c->kalan_cevrim = 1.0e6f;
+          b_gecerli = false;
         }
-        c->ofset   = b->ofset;
-        c->r0_oran = b->r0_oran;
-        c->bayrak  = bayrak;
+      } else {
+        b_gecerli = false;
+      }
+    } else {
+      b_gecerli = false;
+    }
+  }
+
+  /* 'bms_kayit_yukle:11' if ~gecerli */
+  if (b_gecerli) {
+    /* 'bms_kayit_yukle:13' b.soc = double(soc); */
+    /* 'bms_kayit_yukle:13' b.Q = Q; */
+    /* 'bms_kayit_yukle:13' b.PQ = PQ; */
+    /* 'bms_kayit_yukle:13' b.Q_olc = Q; */
+    /* 'bms_kayit_yukle:14' for k = 1:8 */
+    for (d_k = 0; d_k < 8; d_k++) {
+      b->soc[d_k] = soc[d_k];
+      sig = Q[d_k];
+      b->Q[d_k] = sig;
+      b->PQ[d_k] = PQ[d_k];
+      b->Q_olc[d_k] = sig;
+
+      /* 'bms_kayit_yukle:15' sig = sqrt(P11(k)) + p.soc_kapali_bel; */
+      sig = sqrtf(P11[d_k]) + p_soc_kapali_bel;
+
+      /* 'bms_kayit_yukle:16' if sig > single(0.5) */
+      if (sig > 0.5F) {
+        /* 'bms_kayit_yukle:16' , */
+        /* 'bms_kayit_yukle:16' b.P11(k) = single(0.25); */
+        b->P11[d_k] = 0.25F;
+      } else {
+        /* 'bms_kayit_yukle:16' else */
+        /* 'bms_kayit_yukle:16' , */
+        /* 'bms_kayit_yukle:16' b.P11(k) = sig * sig; */
+        b->P11[d_k] = sig * sig;
+      }
     }
 
-    b->i_onceki    = ig;
-    b->vort_onceki = vort;
-    b->onceki_var  = true;
+    /* 'bms_kayit_yukle:18' d = typecast(w(34:37), 'single'); */
+    memcpy((void *)&d[0], (void *)&w[33], (size_t)4 * sizeof(float));
+
+    /* 'bms_kayit_yukle:19' b.ofset = d(1); */
+    b->ofset = d[0];
+
+    /* 'bms_kayit_yukle:19' b.r0_oran = d(2); */
+    b->r0_oran = d[1];
+
+    /* 'bms_kayit_yukle:19' b.hiz = d(3); */
+    b->hiz = d[2];
+
+    /* 'bms_kayit_yukle:19' b.soh_goster = d(4); */
+    b->soh_goster = d[3];
+
+    /* 'bms_kayit_yukle:20' b.Ah_top  = cift(w(39:40)); */
+    /* 'bms_kayit_yukle:35' x = typecast(w, 'double'); */
+    memcpy((void *)&b->Ah_top, (void *)&w[38], (size_t)1 * sizeof(double));
+
+    /* 'bms_kayit_yukle:35' y = x(1); */
+    /* 'bms_kayit_yukle:21' b.n_guclu = w(41); */
+    b->n_guclu = w[40];
+
+    /* 'bms_kayit_yukle:22' b.Q_guclu = typecast(w(42), 'single'); */
+    memcpy((void *)&b->Q_guclu, (void *)&w[41], (size_t)1 * sizeof(float));
+
+    /* 'bms_kayit_yukle:23' b.Ah_top_guclu = cift(w(43:44)); */
+    /* 'bms_kayit_yukle:35' x = typecast(w, 'double'); */
+    memcpy((void *)&b->Ah_top_guclu, (void *)&w[42], (size_t)1 * sizeof(double));
+
+    /* 'bms_kayit_yukle:35' y = x(1); */
+    /* 'bms_kayit_yukle:24' b.Ah      = cift(w(45:46)); */
+    /* 'bms_kayit_yukle:35' x = typecast(w, 'double'); */
+    memcpy((void *)&b->Ah, (void *)&w[44], (size_t)1 * sizeof(double));
+
+    /* 'bms_kayit_yukle:35' y = x(1); */
+    /* 'bms_kayit_yukle:25' b.Ah_top_olc = b.Ah_top * ones(1, 8); */
+    for (d_k = 0; d_k < 8; d_k++) {
+      b->Ah_top_olc[d_k] = b->Ah_top;
+    }
+
+    /* 'bms_kayit_yukle:26' for k = 1:8 */
+    for (d_k = 0; d_k < 8; d_k++) {
+      /* 'bms_kayit_yukle:26' , */
+      /* 'bms_kayit_yukle:26' b.ref_Ah(k) = cift(w(45 + 2*k : 46 + 2*k)); */
+      /* 'bms_kayit_yukle:35' x = typecast(w, 'double'); */
+      memcpy((void *)&y, (void *)&w[((d_k + 1) << 1) + 44], (size_t)1 * sizeof
+             (double));
+
+      /* 'bms_kayit_yukle:35' y = x(1); */
+      b->ref_Ah[d_k] = y;
+    }
+
+    /* 'bms_kayit_yukle:27' b.ref_soc = ref_soc; */
+    for (d_k = 0; d_k < 8; d_k++) {
+      b->ref_soc[d_k] = ref_soc[d_k];
+    }
+
+    /* 'bms_kayit_yukle:28' b.ref_sig = typecast(w(71:78), 'single'); */
+    memcpy((void *)&b->ref_sig[0], (void *)&w[70], (size_t)8 * sizeof(float));
+
+    /* 'bms_kayit_yukle:29' for k = 1:8 */
+    /* 'bms_kayit_yukle:30' b.ref_zaman = -double(yas); */
+    for (d_k = 0; d_k < 8; d_k++) {
+      /* 'bms_kayit_yukle:29' , */
+      /* 'bms_kayit_yukle:29' b.ref_var(k) = bitand(bitshift(w(87), 1 - k), uint32(1)) ~= 0; */
+      if (-d_k >= 0) {
+        a = w[86] << (uint8_t)-d_k;
+      } else {
+        a = w[86] >> d_k;
+      }
+
+      b->ref_var[d_k] = ((a & 1U) != 0U);
+      b->ref_zaman[d_k] = -(double)yas[d_k];
+    }
+  } else {
+    /* 'bms_kayit_yukle:11' , */
+  }
 }
 
-/* ---------------------------------------------------------------------------------------- */
-/* Kalici veri (Flash/EEPROM) + CRC-32                                                      */
-/* ---------------------------------------------------------------------------------------- */
-static uint32_t crc32_hesapla(const uint8_t *veri, size_t n)
+double rt_roundd_snf(double u)
 {
-    uint32_t crc = 0xFFFFFFFFu;
-    size_t i;
-    int bit;
-    for (i = 0; i < n; i++) {
-        crc ^= veri[i];
-        for (bit = 0; bit < 8; bit++) {
-            crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+  double y;
+  if (fabs(u) < 4.503599627370496E+15) {
+    if (u >= 0.5) {
+      y = floor(u + 0.5);
+    } else if (u > -0.5) {
+      y = u * 0.0;
+    } else {
+      y = ceil(u - 0.5);
+    }
+  } else {
+    y = u;
+  }
+
+  return y;
+}
+
+/*
+ * Function for MATLAB Function: '<S1>/Kestirim'
+ * function y = tablo_oku(tablo, soc)
+ */
+static float bms_karta_giden_tablo_oku(const float tablo[101], float soc)
+{
+  float x;
+  int32_t k;
+
+  /* 'bms_kestirim_adim:242' x = sinirla(soc, single(0), single(1)) * single(100); */
+  /* 'bms_kestirim_adim:260' y = min(max(x, alt), ust); */
+  x = fminf(fmaxf(soc, 0.0F), 1.0F) * 100.0F;
+
+  /* 'bms_kestirim_adim:243' k = min(int32(floor(x)), int32(99)); */
+  k = (int32_t)floorf(x);
+  if (k > 99) {
+    k = 99;
+  }
+
+  /* 'bms_kestirim_adim:244' y = tablo(k + 1) + (tablo(k + 2) - tablo(k + 1)) * (x - single(k)); */
+  return (tablo[k + 1] - tablo[k]) * (x - (float)k) + tablo[k];
+}
+
+/*
+ * Function for MATLAB Function: '<S1>/Kestirim'
+ * function [b, islendi] = bms_kapasite_isle(b, p)
+ */
+static bool bms_karta_gid_bms_kapasite_isle(sHR9cr3vSG7HOupu46H18vB_bms_k_T *b,
+  float p_sig_ofset, float p_kurtarma_orani, float p_sigma_ocv, float p_esik_soh,
+  float p_dS_min, float p_soh_surec, float p_hiz_esik)
+{
+  double n_guclu_olcum;
+  float sig_guclu;
+  int32_t k;
+  bool islendi;
+
+  /* 'bms_kapasite_isle:4' NS = 8; */
+  /* 'bms_kapasite_isle:5' sig_guclu = p.sigma_ocv / p.esik_soh; */
+  sig_guclu = p_sigma_ocv / p_esik_soh;
+
+  /* 'bms_kapasite_isle:6' islendi = false; */
+  islendi = false;
+
+  /* 'bms_kapasite_isle:6' n_guclu_olcum = 0; */
+  n_guclu_olcum = 0.0;
+
+  /* 'bms_kapasite_isle:7' for k = 1:NS */
+  for (k = 0; k < 8; k++) {
+    /* 'bms_kapasite_isle:8' if ~b.aday_var(k) */
+    if (b->aday_var[k]) {
+      float K;
+      float RQ;
+      float dS;
+      bool aday_guclu;
+      bool guard1;
+
+      /* 'bms_kapasite_isle:9' aday_guclu = b.aday_sig(k) <= sig_guclu; */
+      RQ = b->aday_sig[k];
+      aday_guclu = (RQ <= sig_guclu);
+
+      /* 'bms_kapasite_isle:10' dS = abs(b.aday_soc(k) - b.ref_soc(k)); */
+      dS = fabsf(b->aday_soc[k] - b->ref_soc[k]);
+
+      /* 'bms_kapasite_isle:11' if b.ref_var(k) && dS > p.dS_min */
+      if (b->ref_var[k] && (dS > p_dS_min)) {
+        float Qy;
+        float sAh;
+
+        /* 'bms_kapasite_isle:12' Qy  = single(abs(b.aday_Ah(k) - b.ref_Ah(k))) / dS; */
+        Qy = (float)fabs(b->aday_Ah[k] - b->ref_Ah[k]) / dS;
+
+        /* 'bms_kapasite_isle:13' sAh = (p.sig_ofset + sqrt(b.Pb)) * single((b.aday_zaman(k) - b.ref_zaman(k)) / 3600); */
+        sAh = (float)((b->aday_zaman[k] - b->ref_zaman[k]) / 3600.0) *
+          (p_sig_ofset + sqrtf(b->Pb));
+
+        /* 'bms_kapasite_isle:14' RQ  = (Qy * Qy * (b.aday_sig(k) * b.aday_sig(k) + b.ref_sig(k) * b.ref_sig(k)) + sAh * sAh) / (dS * dS); */
+        K = b->ref_sig[k];
+        RQ = ((RQ * RQ + K * K) * (Qy * Qy) + sAh * sAh) / (dS * dS);
+
+        /* 'bms_kapasite_isle:15' fark = Qy - b.Q(k); */
+        dS = b->Q[k];
+        Qy -= dS;
+
+        /* 'bms_kapasite_isle:16' if aday_guclu && b.ref_sig(k) <= sig_guclu */
+        if (aday_guclu && (K <= sig_guclu)) {
+          /* 'bms_kapasite_isle:17' PQ = b.PQ(k) + p.soh_surec * p.soh_surec; */
+          sAh = p_soh_surec * p_soh_surec + b->PQ[k];
+
+          /* 'bms_kapasite_isle:18' if fark * fark <= single(9) * (PQ + RQ) */
+          K = sAh + RQ;
+          if (Qy * Qy <= K * 9.0F) {
+            /* 'bms_kapasite_isle:19' K = PQ / (PQ + RQ); */
+            K = sAh / K;
+
+            /* 'bms_kapasite_isle:20' b.Q(k)  = b.Q(k) + K * fark; */
+            dS += K * Qy;
+            b->Q[k] = dS;
+
+            /* 'bms_kapasite_isle:21' b.PQ(k) = (single(1) - K) * PQ; */
+            b->PQ[k] = (1.0F - K) * sAh;
+
+            /* 'bms_kapasite_isle:22' b.Q_olc(k) = b.Q(k); */
+            b->Q_olc[k] = dS;
+
+            /* 'bms_kapasite_isle:22' b.Ah_top_olc(k) = b.Ah_top; */
+            b->Ah_top_olc[k] = b->Ah_top;
+
+            /* 'bms_kapasite_isle:23' islendi = true; */
+            islendi = true;
+
+            /* 'bms_kapasite_isle:24' if RQ < p.hiz_esik * p.hiz_esik */
+            if (RQ < p_hiz_esik * p_hiz_esik) {
+              /* 'bms_kapasite_isle:24' , */
+              /* 'bms_kapasite_isle:24' n_guclu_olcum = n_guclu_olcum + 1; */
+              n_guclu_olcum++;
+            }
+          } else {
+            /* 'bms_kapasite_isle:25' else */
+            /* 'bms_kapasite_isle:26' b.PQ(k) = PQ; */
+            b->PQ[k] = sAh;
+          }
+        } else {
+          sAh = b->PQ[k];
+          if (sAh > p_kurtarma_orani * p_kurtarma_orani * RQ) {
+            /* 'bms_kapasite_isle:28' elseif b.PQ(k) > p.kurtarma_orani * p.kurtarma_orani * RQ */
+            /* 'bms_kapasite_isle:29' K = b.PQ(k) / (b.PQ(k) + RQ); */
+            K = sAh / (sAh + RQ);
+
+            /* 'bms_kapasite_isle:30' b.Q(k)  = b.Q(k) + K * fark; */
+            dS += K * Qy;
+            b->Q[k] = dS;
+
+            /* 'bms_kapasite_isle:31' b.PQ(k) = max((single(1) - K) * b.PQ(k), RQ); */
+            b->PQ[k] = fmaxf((1.0F - K) * sAh, RQ);
+
+            /* 'bms_kapasite_isle:32' b.Q_olc(k) = b.Q(k); */
+            b->Q_olc[k] = dS;
+
+            /* 'bms_kapasite_isle:32' b.Ah_top_olc(k) = b.Ah_top; */
+            b->Ah_top_olc[k] = b->Ah_top;
+
+            /* 'bms_kapasite_isle:33' islendi = true; */
+            islendi = true;
+          }
         }
+      }
+
+      /* 'bms_kapasite_isle:37' if aday_guclu || ~b.ref_var(k) || (b.ref_sig(k) > sig_guclu && b.aday_sig(k) <= b.ref_sig(k)) */
+      guard1 = false;
+      if (aday_guclu || !b->ref_var[k]) {
+        guard1 = true;
+      } else {
+        K = b->ref_sig[k];
+        if ((K > sig_guclu) && (b->aday_sig[k] <= K)) {
+          guard1 = true;
+        }
+      }
+
+      if (guard1) {
+        /* 'bms_kapasite_isle:38' b.ref_var(k) = true; */
+        b->ref_var[k] = true;
+
+        /* 'bms_kapasite_isle:38' b.ref_soc(k)   = b.aday_soc(k); */
+        b->ref_soc[k] = b->aday_soc[k];
+
+        /* 'bms_kapasite_isle:38' b.ref_sig(k) = b.aday_sig(k); */
+        b->ref_sig[k] = b->aday_sig[k];
+
+        /* 'bms_kapasite_isle:39' b.ref_Ah(k)  = b.aday_Ah(k); */
+        b->ref_Ah[k] = b->aday_Ah[k];
+
+        /* 'bms_kapasite_isle:39' b.ref_zaman(k) = b.aday_zaman(k); */
+        b->ref_zaman[k] = b->aday_zaman[k];
+      }
+
+      /* 'bms_kapasite_isle:41' b.aday_var(k) = false; */
+      b->aday_var[k] = false;
+    } else {
+      /* 'bms_kapasite_isle:8' , */
     }
-    return ~crc;
+  }
+
+  /* 'bms_kapasite_isle:43' if n_guclu_olcum == NS */
+  if (n_guclu_olcum == 8.0) {
+    uint32_t qY;
+
+    /* 'bms_kapasite_isle:44' Qort = single(0); */
+    sig_guclu = 0.0F;
+
+    /* 'bms_kapasite_isle:45' for k = 1:NS */
+    for (k = 0; k < 8; k++) {
+      /* 'bms_kapasite_isle:45' , */
+      /* 'bms_kapasite_isle:45' Qort = Qort + b.Q(k); */
+      sig_guclu += b->Q[k];
+    }
+
+    /* 'bms_kapasite_isle:46' Qort = Qort / single(NS); */
+    sig_guclu /= 8.0F;
+
+    /* 'bms_kapasite_isle:47' if b.n_guclu >= 1 && b.Ah_top > b.Ah_top_guclu + 1 */
+    if ((b->n_guclu >= 1U) && (b->Ah_top > b->Ah_top_guclu + 1.0)) {
+      /* 'bms_kapasite_isle:48' hiz_yeni = max((b.Q_guclu - Qort) / single(b.Ah_top - b.Ah_top_guclu), single(0)); */
+      /* 'bms_kapasite_isle:49' b.hiz = single(0.5) * b.hiz + single(0.5) * hiz_yeni; */
+      b->hiz = fmaxf((b->Q_guclu - sig_guclu) / (float)(b->Ah_top -
+        b->Ah_top_guclu), 0.0F) * 0.5F + 0.5F * b->hiz;
+    }
+
+    /* 'bms_kapasite_isle:51' b.n_guclu = b.n_guclu + uint32(1); */
+    qY = b->n_guclu + /*MW:OvSatOk*/ 1U;
+    if (b->n_guclu + 1U < b->n_guclu) {
+      qY = UINT32_MAX;
+    }
+
+    b->n_guclu = qY;
+
+    /* 'bms_kapasite_isle:52' b.Q_guclu = Qort; */
+    b->Q_guclu = sig_guclu;
+
+    /* 'bms_kapasite_isle:52' b.Ah_top_guclu = b.Ah_top; */
+    b->Ah_top_guclu = b->Ah_top;
+  }
+
+  return islendi;
 }
 
-/* Kapanmadan hemen once cagrilir: dinlenme sirasinda biriken kapasite olcumu adaylarini isler
-   (normalde dinlenme bitince islenir; BMS dinlenirken kapanirsa olcum kaybolmasin). */
-void bms_kapanis_hazirla(BmsKestirim *b)
+/*
+ * Function for MATLAB Function: '<S1>/Kestirim'
+ * function s = ocv_ters(m, v)
+ */
+static float bms_karta_giden_ocv_ters(const float m[101], float v)
 {
-    (void)kapasite_isle(b);
+  float s;
+
+  /* 'bms_kestirim_adim:249' if v <= m(1) */
+  if (v <= m[0]) {
+    /* 'bms_kestirim_adim:249' , */
+    /* 'bms_kestirim_adim:249' s = single(0); */
+    s = 0.0F;
+
+    /* 'bms_kestirim_adim:250' if v >= m(101) */
+  } else if (v >= m[100]) {
+    /* 'bms_kestirim_adim:250' , */
+    /* 'bms_kestirim_adim:250' s = single(1); */
+    s = 1.0F;
+  } else {
+    int32_t alt;
+    int32_t ust;
+
+    /* 'bms_kestirim_adim:251' alt = int32(1); */
+    alt = 1;
+
+    /* 'bms_kestirim_adim:251' ust = int32(101); */
+    ust = 101;
+
+    /* 'bms_kestirim_adim:252' while ust - alt > 1 */
+    while (ust - alt > 1) {
+      int32_t orta;
+
+      /* 'bms_kestirim_adim:253' orta = idivide(alt + ust, int32(2), 'floor'); */
+      orta = (alt + ust) >> 1;
+
+      /* 'bms_kestirim_adim:254' if v >= m(orta) */
+      if (v >= m[orta - 1]) {
+        /* 'bms_kestirim_adim:254' , */
+        /* 'bms_kestirim_adim:254' alt = orta; */
+        alt = orta;
+      } else {
+        /* 'bms_kestirim_adim:254' else */
+        /* 'bms_kestirim_adim:254' , */
+        /* 'bms_kestirim_adim:254' ust = orta; */
+        ust = orta;
+      }
+    }
+
+    float s_tmp;
+
+    /* 'bms_kestirim_adim:256' s = (single(alt - 1) + (v - m(alt)) / (m(ust) - m(alt))) / single(100); */
+    s_tmp = m[alt - 1];
+    s = ((v - s_tmp) / (m[ust - 1] - s_tmp) + (float)(alt - 1)) / 100.0F;
+  }
+
+  return s;
 }
 
-void bms_kalici_al(const BmsKestirim *b, BmsKalici *kayit)
+/*
+ * Function for MATLAB Function: '<S1>/Kestirim'
+ * function [egim, egim_kapi] = egim_bul(b, p, s, soc_v, ig)
+ */
+static void bms_karta_giden_egim_bul(float b_r0_oran, const float p_ocv[101],
+  const float p_r0[101], float s, float soc_v, float ig, float *egim, float
+  *egim_kapi)
 {
-    int k;
-    memset(kayit, 0, sizeof(*kayit));                  /* dolgu baytlari da 0: CRC belirli olsun */
-    kayit->surum = BMS_KALICI_SURUM;
-    for (k = 0; k < BMS_NS; k++) {
-        kayit->soc[k] = (float)b->soc[k];
-        kayit->Q[k]   = b->Q[k];
-        kayit->PQ[k]  = b->PQ[k];
-        kayit->P11[k] = b->P11[k];
+  float sa;
+
+  /* 'bms_kestirim_adim:222' if abs(soc_v - s) > single(0.01) */
+  sa = soc_v - s;
+  if (fabsf(sa) > 0.01F) {
+    float e_x;
+    float sb;
+    int32_t c_k;
+    int32_t e_k;
+
+    /* 'bms_kestirim_adim:223' egim = (model_h(b, p, soc_v, ig) - model_h(b, p, s, ig)) / (soc_v - s); */
+    /* 'bms_kestirim_adim:237' h = tablo_oku(p.ocv, s) - tablo_oku(p.r0, s) * b.r0_oran * ig; */
+    /* 'bms_kestirim_adim:242' x = sinirla(soc, single(0), single(1)) * single(100); */
+    /* 'bms_kestirim_adim:260' y = min(max(x, alt), ust); */
+    e_x = fminf(fmaxf(soc_v, 0.0F), 1.0F) * 100.0F;
+
+    /* 'bms_kestirim_adim:243' k = min(int32(floor(x)), int32(99)); */
+    e_k = (int32_t)floorf(e_x);
+    if (e_k > 99) {
+      e_k = 99;
     }
-    kayit->ofset        = b->ofset;
-    kayit->r0_oran      = b->r0_oran;
-    kayit->hiz          = b->hiz;
-    kayit->soh_goster   = b->soh_goster;
-    kayit->Ah_top       = b->Ah_top;
-    kayit->n_guclu      = b->n_guclu;
-    kayit->Q_guclu      = b->Q_guclu;
-    kayit->Ah_top_guclu = b->Ah_top_guclu;
-    kayit->Ah           = b->Ah;
-    for (k = 0; k < BMS_NS; k++) {
-        if (b->ref_var[k]) { kayit->ref_var |= (uint32_t)1u << k; }
-        kayit->ref_soc[k] = b->ref_soc[k];
-        kayit->ref_sig[k] = b->ref_sig[k];
-        kayit->ref_Ah[k]  = b->ref_Ah[k];
-        kayit->ref_yas[k] = b->ref_var[k] ? (float)(b->zaman - b->ref_zaman[k]) : 0.0f;
+
+    /* 'bms_kestirim_adim:244' y = tablo(k + 1) + (tablo(k + 2) - tablo(k + 1)) * (x - single(k)); */
+    /* 'bms_kestirim_adim:242' x = sinirla(soc, single(0), single(1)) * single(100); */
+    /* 'bms_kestirim_adim:260' y = min(max(x, alt), ust); */
+    /* 'bms_kestirim_adim:243' k = min(int32(floor(x)), int32(99)); */
+    /* 'bms_kestirim_adim:244' y = tablo(k + 1) + (tablo(k + 2) - tablo(k + 1)) * (x - single(k)); */
+    /* 'bms_kestirim_adim:237' h = tablo_oku(p.ocv, s) - tablo_oku(p.r0, s) * b.r0_oran * ig; */
+    /* 'bms_kestirim_adim:242' x = sinirla(soc, single(0), single(1)) * single(100); */
+    /* 'bms_kestirim_adim:260' y = min(max(x, alt), ust); */
+    sb = fminf(fmaxf(s, 0.0F), 1.0F) * 100.0F;
+
+    /* 'bms_kestirim_adim:243' k = min(int32(floor(x)), int32(99)); */
+    c_k = (int32_t)floorf(sb);
+    if (c_k > 99) {
+      c_k = 99;
     }
-    kayit->crc = crc32_hesapla((const uint8_t *)kayit, offsetof(BmsKalici, crc));
+
+    /* 'bms_kestirim_adim:244' y = tablo(k + 1) + (tablo(k + 2) - tablo(k + 1)) * (x - single(k)); */
+    /* 'bms_kestirim_adim:242' x = sinirla(soc, single(0), single(1)) * single(100); */
+    /* 'bms_kestirim_adim:260' y = min(max(x, alt), ust); */
+    /* 'bms_kestirim_adim:243' k = min(int32(floor(x)), int32(99)); */
+    /* 'bms_kestirim_adim:244' y = tablo(k + 1) + (tablo(k + 2) - tablo(k + 1)) * (x - single(k)); */
+    e_x -= (float)e_k;
+    sb -= (float)c_k;
+    *egim = ((((p_ocv[e_k + 1] - p_ocv[e_k]) * e_x + p_ocv[e_k]) - ((p_r0[e_k +
+                1] - p_r0[e_k]) * e_x + p_r0[e_k]) * b_r0_oran * ig) -
+             (((p_ocv[c_k + 1] - p_ocv[c_k]) * sb + p_ocv[c_k]) - ((p_r0[c_k + 1]
+                - p_r0[c_k]) * sb + p_r0[c_k]) * b_r0_oran * ig)) / sa;
+
+    /* 'bms_kestirim_adim:224' egim_kapi = egim; */
+    *egim_kapi = *egim;
+  } else {
+    float e_x;
+    float g_x;
+    float hb;
+    float i_x;
+    float sb;
+    int32_t e_k;
+
+    /* 'bms_kestirim_adim:225' else */
+    /* 'bms_kestirim_adim:226' sa = min(s + single(0.01), single(1)); */
+    sa = fminf(s + 0.01F, 1.0F);
+
+    /* 'bms_kestirim_adim:227' sb = max(s - single(0.01), single(0)); */
+    sb = fmaxf(s - 0.01F, 0.0F);
+
+    /* 'bms_kestirim_adim:228' h0 = model_h(b, p, s, ig); */
+    /* 'bms_kestirim_adim:237' h = tablo_oku(p.ocv, s) - tablo_oku(p.r0, s) * b.r0_oran * ig; */
+    /* 'bms_kestirim_adim:242' x = sinirla(soc, single(0), single(1)) * single(100); */
+    /* 'bms_kestirim_adim:260' y = min(max(x, alt), ust); */
+    e_x = fminf(fmaxf(s, 0.0F), 1.0F) * 100.0F;
+
+    /* 'bms_kestirim_adim:243' k = min(int32(floor(x)), int32(99)); */
+    e_k = (int32_t)floorf(e_x);
+    if (e_k > 99) {
+      e_k = 99;
+    }
+
+    /* 'bms_kestirim_adim:244' y = tablo(k + 1) + (tablo(k + 2) - tablo(k + 1)) * (x - single(k)); */
+    /* 'bms_kestirim_adim:242' x = sinirla(soc, single(0), single(1)) * single(100); */
+    /* 'bms_kestirim_adim:260' y = min(max(x, alt), ust); */
+    /* 'bms_kestirim_adim:243' k = min(int32(floor(x)), int32(99)); */
+    /* 'bms_kestirim_adim:244' y = tablo(k + 1) + (tablo(k + 2) - tablo(k + 1)) * (x - single(k)); */
+    e_x -= (float)e_k;
+    e_x = ((p_ocv[e_k + 1] - p_ocv[e_k]) * e_x + p_ocv[e_k]) - ((p_r0[e_k + 1] -
+      p_r0[e_k]) * e_x + p_r0[e_k]) * b_r0_oran * ig;
+
+    /* 'bms_kestirim_adim:228' ha = model_h(b, p, sa, ig); */
+    /* 'bms_kestirim_adim:237' h = tablo_oku(p.ocv, s) - tablo_oku(p.r0, s) * b.r0_oran * ig; */
+    /* 'bms_kestirim_adim:242' x = sinirla(soc, single(0), single(1)) * single(100); */
+    /* 'bms_kestirim_adim:260' y = min(max(x, alt), ust); */
+    g_x = fmaxf(sa, 0.0F) * 100.0F;
+
+    /* 'bms_kestirim_adim:243' k = min(int32(floor(x)), int32(99)); */
+    e_k = (int32_t)floorf(g_x);
+    if (e_k > 99) {
+      e_k = 99;
+    }
+
+    /* 'bms_kestirim_adim:244' y = tablo(k + 1) + (tablo(k + 2) - tablo(k + 1)) * (x - single(k)); */
+    /* 'bms_kestirim_adim:242' x = sinirla(soc, single(0), single(1)) * single(100); */
+    /* 'bms_kestirim_adim:260' y = min(max(x, alt), ust); */
+    /* 'bms_kestirim_adim:243' k = min(int32(floor(x)), int32(99)); */
+    /* 'bms_kestirim_adim:244' y = tablo(k + 1) + (tablo(k + 2) - tablo(k + 1)) * (x - single(k)); */
+    g_x -= (float)e_k;
+    g_x = ((p_ocv[e_k + 1] - p_ocv[e_k]) * g_x + p_ocv[e_k]) - ((p_r0[e_k + 1] -
+      p_r0[e_k]) * g_x + p_r0[e_k]) * b_r0_oran * ig;
+
+    /* 'bms_kestirim_adim:228' hb = model_h(b, p, sb, ig); */
+    /* 'bms_kestirim_adim:237' h = tablo_oku(p.ocv, s) - tablo_oku(p.r0, s) * b.r0_oran * ig; */
+    /* 'bms_kestirim_adim:242' x = sinirla(soc, single(0), single(1)) * single(100); */
+    /* 'bms_kestirim_adim:260' y = min(max(x, alt), ust); */
+    i_x = fminf(sb, 1.0F) * 100.0F;
+
+    /* 'bms_kestirim_adim:243' k = min(int32(floor(x)), int32(99)); */
+    e_k = (int32_t)floorf(i_x);
+    if (e_k > 99) {
+      e_k = 99;
+    }
+
+    /* 'bms_kestirim_adim:244' y = tablo(k + 1) + (tablo(k + 2) - tablo(k + 1)) * (x - single(k)); */
+    /* 'bms_kestirim_adim:242' x = sinirla(soc, single(0), single(1)) * single(100); */
+    /* 'bms_kestirim_adim:260' y = min(max(x, alt), ust); */
+    /* 'bms_kestirim_adim:243' k = min(int32(floor(x)), int32(99)); */
+    /* 'bms_kestirim_adim:244' y = tablo(k + 1) + (tablo(k + 2) - tablo(k + 1)) * (x - single(k)); */
+    i_x -= (float)e_k;
+    hb = ((p_ocv[e_k + 1] - p_ocv[e_k]) * i_x + p_ocv[e_k]) - ((p_r0[e_k + 1] -
+      p_r0[e_k]) * i_x + p_r0[e_k]) * b_r0_oran * ig;
+
+    /* 'bms_kestirim_adim:229' if sa > s */
+    if (sa > s) {
+      /* 'bms_kestirim_adim:229' , */
+      /* 'bms_kestirim_adim:229' ileri = (ha - h0) / (sa - s); */
+      i_x = (g_x - e_x) / (sa - s);
+    } else {
+      /* 'bms_kestirim_adim:229' else */
+      /* 'bms_kestirim_adim:229' , */
+      /* 'bms_kestirim_adim:229' ileri = single(1e9); */
+      i_x = 1.0E+9F;
+    }
+
+    /* 'bms_kestirim_adim:230' if s > sb */
+    if (s > sb) {
+      /* 'bms_kestirim_adim:230' , */
+      /* 'bms_kestirim_adim:230' geri  = (h0 - hb) / (s - sb); */
+      e_x = (e_x - hb) / (s - sb);
+    } else {
+      /* 'bms_kestirim_adim:230' else */
+      /* 'bms_kestirim_adim:230' , */
+      /* 'bms_kestirim_adim:230' geri  = single(1e9); */
+      e_x = 1.0E+9F;
+    }
+
+    /* 'bms_kestirim_adim:231' egim = (ha - hb) / (sa - sb); */
+    *egim = (g_x - hb) / (sa - sb);
+
+    /* 'bms_kestirim_adim:232' egim_kapi = min(ileri, geri); */
+    *egim_kapi = fminf(i_x, e_x);
+  }
 }
 
-bool bms_kalici_gecerli(const BmsKalici *kayit)
+/*
+ * Function for MATLAB Function: '<S1>/Kestirim'
+ * function [b, cikis] = bms_kestirim_adim(b, p, giris)
+ */
+static void bms_karta_gid_bms_kestirim_adim(sHR9cr3vSG7HOupu46H18vB_bms_k_T *b,
+  const sbXoWamwnOK43pNuLbWFSWH_bms_k_T *p, const float giris[11], float cikis
+  [24])
 {
-    int k;
-    if (kayit->surum != BMS_KALICI_SURUM) { return false; }
-    if (kayit->crc != crc32_hesapla((const uint8_t *)kayit, offsetof(BmsKalici, crc))) { return false; }
-    for (k = 0; k < BMS_NS; k++) {                     /* akil disi degerleri reddet */
-        if (!(kayit->soc[k] >= 0.0f && kayit->soc[k] <= 1.0f)) { return false; }
-        if (!(kayit->Q[k] > 0.1f && kayit->Q[k] < 100.0f))     { return false; }
-        if (!(kayit->PQ[k] >= 0.0f && kayit->PQ[k] < 1.0e4f))  { return false; }
-        if (!(kayit->P11[k] >= 0.0f && kayit->P11[k] <= 1.0f)) { return false; }
-        if (!(kayit->ref_soc[k] >= 0.0f && kayit->ref_soc[k] <= 1.0f)) { return false; }
-        if (!(kayit->ref_yas[k] >= 0.0f && kayit->ref_yas[k] < 1.0e10f)) { return false; }
+  double b_soc;
+  float HP1;
+  float HP2;
+  float K;
+  float R;
+  float alfa;
+  float d;
+  float di;
+  float e_v1;
+  float s0;
+  float sicaklik;
+  float sig_v;
+  float soc_ort;
+  float vort;
+  float z;
+  int32_t k;
+  uint8_t bayrak;
+  bool akim_yok;
+  bool i_gecerli;
+  bool pencere_doldu;
+  bool v_gecerli;
+  bool v_verilmedi;
+  bool yol_acik;
+
+  /* 'bms_kestirim_adim:7' NS = 8; */
+  /* 'bms_kestirim_adim:8' akim = giris(1); */
+  /* 'bms_kestirim_adim:8' v_hucre = giris(2:9); */
+  /* 'bms_kestirim_adim:8' sicaklik = giris(10); */
+  sicaklik = giris[9];
+
+  /* 'bms_kestirim_adim:8' yol_acik = giris(11) > 0.5; */
+  yol_acik = (giris[10] > 0.5F);
+
+  /* 'bms_kestirim_adim:9' Ts = p.Ts; */
+  /* 'bms_kestirim_adim:10' DINLENMIS = uint8(1); */
+  /* 'bms_kestirim_adim:10' GERILIM_KULL = uint8(2); */
+  /* 'bms_kestirim_adim:10' OLCUM_HATASI = uint8(4); */
+  /* 'bms_kestirim_adim:10' KAPASITE_OLC = uint8(8); */
+  /* 'bms_kestirim_adim:10' OFSET_KAL = uint8(16); */
+  /* 'bms_kestirim_adim:11' bayrak = uint8(0); */
+  bayrak = 0U;
+
+  /* 'bms_kestirim_adim:12' b.zaman = b.zaman + double(Ts); */
+  b->zaman += p->Ts;
+
+  /* 'bms_kestirim_adim:15' i_gecerli = abs(akim) <= p.I_max_gecerli; */
+  i_gecerli = (fabsf(giris[0]) <= p->I_max_gecerli);
+
+  /* 'bms_kestirim_adim:16' v_gecerli = true; */
+  v_gecerli = true;
+
+  /* 'bms_kestirim_adim:16' v_verilmedi = isfinite(sicaklik); */
+  v_verilmedi = (!rtIsInfF(giris[9]) && !rtIsNaNF(giris[9]));
+
+  /* 'bms_kestirim_adim:16' vort = single(0); */
+  vort = 0.0F;
+
+  /* 'bms_kestirim_adim:17' for k = 1:NS */
+  for (k = 0; k < 8; k++) {
+    /* 'bms_kestirim_adim:18' if ~(v_hucre(k) >= p.V_min_gecerli && v_hucre(k) <= p.V_max_gecerli) */
+    K = giris[k + 1];
+    if (!(K >= p->V_min_gecerli) || !(K <= p->V_max_gecerli)) {
+      /* 'bms_kestirim_adim:18' , */
+      /* 'bms_kestirim_adim:18' v_gecerli = false; */
+      v_gecerli = false;
     }
-    return true;
+
+    /* 'bms_kestirim_adim:19' if ~isnan(v_hucre(k)) */
+    if (!rtIsNaNF(K)) {
+      /* 'bms_kestirim_adim:19' , */
+      /* 'bms_kestirim_adim:19' v_verilmedi = false; */
+      v_verilmedi = false;
+    }
+
+    /* 'bms_kestirim_adim:20' vort = vort + v_hucre(k); */
+    vort += K;
+  }
+
+  /* 'bms_kestirim_adim:22' vort = vort / single(NS); */
+  vort /= 8.0F;
+
+  /* 'bms_kestirim_adim:24' if ~i_gecerli || (~v_gecerli && ~v_verilmedi) */
+  if (!i_gecerli || (!v_gecerli && !v_verilmedi)) {
+    /* 'bms_kestirim_adim:24' , */
+    /* 'bms_kestirim_adim:24' bayrak = bitor(bayrak, OLCUM_HATASI); */
+    bayrak = 4U;
+  }
+
+  /* 'bms_kestirim_adim:27' b.Pb = b.Pb + p.q_ofset; */
+  b->Pb += p->q_ofset;
+
+  /* 'bms_kestirim_adim:28' if yol_acik && i_gecerli */
+  if (yol_acik && i_gecerli) {
+    /* 'bms_kestirim_adim:29' K = b.Pb / (b.Pb + p.sigma_i * p.sigma_i); */
+    K = b->Pb / (p->sigma_i * p->sigma_i + b->Pb);
+
+    /* 'bms_kestirim_adim:30' b.ofset = b.ofset + K * (akim - b.ofset); */
+    b->ofset += (giris[0] - b->ofset) * K;
+
+    /* 'bms_kestirim_adim:31' b.Pb = (single(1) - K) * b.Pb; */
+    b->Pb *= 1.0F - K;
+
+    /* 'bms_kestirim_adim:32' bayrak = bitor(bayrak, OFSET_KAL); */
+    bayrak = (uint8_t)(bayrak | 16);
+  }
+
+  /* 'bms_kestirim_adim:34' if yol_acik */
+  if (yol_acik) {
+    /* 'bms_kestirim_adim:35' ig = single(0); */
+    K = 0.0F;
+  } else if (i_gecerli) {
+    /* 'bms_kestirim_adim:36' elseif i_gecerli */
+    /* 'bms_kestirim_adim:37' ig = akim - b.ofset; */
+    K = giris[0] - b->ofset;
+  } else {
+    /* 'bms_kestirim_adim:38' else */
+    /* 'bms_kestirim_adim:39' ig = b.i_onceki; */
+    K = b->i_onceki;
+  }
+
+  /* 'bms_kestirim_adim:43' soc_ort = single(0); */
+  soc_ort = 0.0F;
+
+  /* 'bms_kestirim_adim:44' for k = 1:NS */
+  for (k = 0; k < 8; k++) {
+    /* 'bms_kestirim_adim:44' , */
+    /* 'bms_kestirim_adim:44' soc_ort = soc_ort + single(b.soc(k)); */
+    soc_ort += (float)b->soc[k];
+  }
+
+  /* 'bms_kestirim_adim:45' soc_ort = soc_ort / single(NS); */
+  /* 'bms_kestirim_adim:46' if b.onceki_var && v_gecerli && i_gecerli */
+  if (b->onceki_var && v_gecerli && i_gecerli) {
+    /* 'bms_kestirim_adim:47' di = ig - b.i_onceki; */
+    di = K - b->i_onceki;
+
+    /* 'bms_kestirim_adim:48' if abs(di) > p.I_adim */
+    if (fabsf(di) > p->I_adim) {
+      /* 'bms_kestirim_adim:49' oran = (-(vort - b.vort_onceki) / di) / tablo_oku(p.r0, soc_ort); */
+      soc_ort = -(vort - b->vort_onceki) / di / bms_karta_giden_tablo_oku(p->r0,
+        soc_ort / 8.0F);
+
+      /* 'bms_kestirim_adim:50' if oran > single(0.3) && oran < single(5) */
+      if ((soc_ort > 0.3F) && (soc_ort < 5.0F)) {
+        /* 'bms_kestirim_adim:51' b.r0_oran = b.r0_oran + p.r0_kazanc * (oran - b.r0_oran); */
+        b->r0_oran += (soc_ort - b->r0_oran) * p->r0_kazanc;
+      }
+
+      /* 'bms_kestirim_adim:53' b.t_adim = single(0); */
+      b->t_adim = 0.0F;
+    } else if (b->t_adim < 10000.0F) {
+      /* 'bms_kestirim_adim:54' elseif b.t_adim < single(1e4) */
+      /* 'bms_kestirim_adim:55' b.t_adim = b.t_adim + Ts; */
+      b->t_adim += p->Ts;
+    }
+  }
+
+  /* 'bms_kestirim_adim:58' adim_bekle = b.t_adim < single(1.5) * Ts; */
+  i_gecerli = (b->t_adim < 1.5F * p->Ts);
+
+  /* 'bms_kestirim_adim:61' akim_yok = abs(ig) < p.I_dinlenme; */
+  soc_ort = fabsf(K);
+  akim_yok = (soc_ort < p->I_dinlenme);
+
+  /* 'bms_kestirim_adim:62' if akim_yok && v_gecerli */
+  v_verilmedi = (akim_yok && v_gecerli);
+  if (v_verilmedi) {
+    /* 'bms_kestirim_adim:63' if b.t_dinlenme <= 0 || ~b.onceki_var */
+    if ((b->t_dinlenme <= 0.0F) || !b->onceki_var) {
+      /* 'bms_kestirim_adim:64' b.n_filtre  = single(0); */
+      b->n_filtre = 0.0F;
+
+      /* 'bms_kestirim_adim:65' b.t_pencere = -p.tau_vf; */
+      b->t_pencere = -p->tau_vf;
+
+      /* 'bms_kestirim_adim:66' b.kararli   = false; */
+      b->kararli = false;
+    }
+
+    /* 'bms_kestirim_adim:68' b.n_filtre = b.n_filtre + single(1); */
+    b->n_filtre++;
+
+    /* 'bms_kestirim_adim:69' alfa = single(1) / b.n_filtre; */
+    alfa = 1.0F / b->n_filtre;
+
+    /* 'bms_kestirim_adim:70' if alfa < Ts / p.tau_vf */
+    di = p->Ts / p->tau_vf;
+    if (alfa < di) {
+      /* 'bms_kestirim_adim:71' alfa = Ts / p.tau_vf; */
+      alfa = di;
+
+      /* 'bms_kestirim_adim:72' b.n_filtre = b.n_filtre - single(1); */
+      b->n_filtre--;
+    }
+
+    /* 'bms_kestirim_adim:74' once_negatif = b.t_pencere < 0; */
+    akim_yok = (b->t_pencere < 0.0F);
+
+    /* 'bms_kestirim_adim:75' b.t_pencere = b.t_pencere + Ts; */
+    b->t_pencere += p->Ts;
+
+    /* 'bms_kestirim_adim:76' ilk_ref = once_negatif && b.t_pencere >= 0; */
+    akim_yok = (akim_yok && (b->t_pencere >= 0.0F));
+
+    /* 'bms_kestirim_adim:77' pencere_doldu = b.t_pencere >= p.t_pencere; */
+    pencere_doldu = (b->t_pencere >= p->t_pencere);
+
+    /* 'bms_kestirim_adim:78' en_buyuk = single(0); */
+    di = 0.0F;
+
+    /* 'bms_kestirim_adim:79' for k = 1:NS */
+    for (k = 0; k < 8; k++) {
+      /* 'bms_kestirim_adim:80' ocv_olc = v_hucre(k) + tablo_oku(p.r0, single(b.soc(k))) * b.r0_oran * ig; */
+      /* 'bms_kestirim_adim:81' b.ocv_f(k) = b.ocv_f(k) + alfa * (ocv_olc - b.ocv_f(k)); */
+      d = b->ocv_f[k];
+      d += ((bms_karta_giden_tablo_oku(p->r0, (float)b->soc[k]) * b->r0_oran * K
+             + giris[k + 1]) - d) * alfa;
+      b->ocv_f[k] = d;
+
+      /* 'bms_kestirim_adim:82' if pencere_doldu */
+      if (pencere_doldu) {
+        /* 'bms_kestirim_adim:84' d   = b.ocv_f(k) - b.ocv_ref(k); */
+        s0 = b->ocv_ref[k];
+        d -= s0;
+
+        /* 'bms_kestirim_adim:85' s0  = ocv_ters(b.ocv_mono, b.ocv_ref(k)); */
+        s0 = bms_karta_giden_ocv_ters(b->ocv_mono, s0);
+
+        /* 'bms_kestirim_adim:86' dS  = single(b.Ah - b.Ah_pencere) / b.Q(k); */
+        /* 'bms_kestirim_adim:87' bek = tablo_oku(b.ocv_mono, s0 - dS) - tablo_oku(b.ocv_mono, s0); */
+        s0 = bms_karta_giden_tablo_oku(b->ocv_mono, s0 - (float)(b->Ah -
+          b->Ah_pencere) / b->Q[k]) - bms_karta_giden_tablo_oku(b->ocv_mono, s0);
+
+        /* 'bms_kestirim_adim:88' d   = abs(d - sinirla(d, min(bek, single(0)), max(bek, single(0)))); */
+        /* 'bms_kestirim_adim:260' y = min(max(x, alt), ust); */
+        d = fabsf(d - fminf(fmaxf(d, fminf(s0, 0.0F)), fmaxf(s0, 0.0F)));
+
+        /* 'bms_kestirim_adim:89' if d > en_buyuk */
+        if (d > di) {
+          /* 'bms_kestirim_adim:89' , */
+          /* 'bms_kestirim_adim:89' en_buyuk = d; */
+          di = d;
+        }
+      }
+
+      /* 'bms_kestirim_adim:91' if ilk_ref || pencere_doldu */
+      if (akim_yok || pencere_doldu) {
+        /* 'bms_kestirim_adim:91' , */
+        /* 'bms_kestirim_adim:91' b.ocv_ref(k) = b.ocv_f(k); */
+        b->ocv_ref[k] = b->ocv_f[k];
+      }
+    }
+
+    /* 'bms_kestirim_adim:93' if ilk_ref || pencere_doldu */
+    if (akim_yok || pencere_doldu) {
+      /* 'bms_kestirim_adim:93' , */
+      /* 'bms_kestirim_adim:93' b.Ah_pencere = b.Ah; */
+      b->Ah_pencere = b->Ah;
+    }
+
+    /* 'bms_kestirim_adim:94' if b.t_dinlenme < single(1e4) */
+    if (b->t_dinlenme < 10000.0F) {
+      /* 'bms_kestirim_adim:94' , */
+      /* 'bms_kestirim_adim:94' b.t_dinlenme = b.t_dinlenme + Ts; */
+      b->t_dinlenme += p->Ts;
+    }
+
+    /* 'bms_kestirim_adim:95' if pencere_doldu */
+    if (pencere_doldu) {
+      /* 'bms_kestirim_adim:96' if en_buyuk < p.dV_kararli */
+      if (di < p->dV_kararli) {
+        /* 'bms_kestirim_adim:96' , */
+        /* 'bms_kestirim_adim:96' b.kararli = true; */
+        b->kararli = true;
+      }
+
+      /* 'bms_kestirim_adim:97' b.t_pencere = single(0); */
+      b->t_pencere = 0.0F;
+    }
+  } else if (!akim_yok) {
+    /* 'bms_kestirim_adim:99' elseif ~akim_yok */
+    /* 'bms_kestirim_adim:100' if b.t_dinlenme > 0 */
+    if (b->t_dinlenme > 0.0F) {
+      /* 'bms_kestirim_adim:101' [b, islendi] = bms_kapasite_isle(b, p); */
+      akim_yok = bms_karta_gid_bms_kapasite_isle(b, p->sig_ofset,
+        p->kurtarma_orani, p->sigma_ocv, p->esik_soh, p->dS_min, p->soh_surec,
+        p->hiz_esik);
+
+      /* 'bms_kestirim_adim:102' if islendi */
+      if (akim_yok) {
+        /* 'bms_kestirim_adim:102' , */
+        /* 'bms_kestirim_adim:102' bayrak = bitor(bayrak, KAPASITE_OLC); */
+        bayrak = (uint8_t)(bayrak | 8);
+      }
+    }
+
+    /* 'bms_kestirim_adim:104' b.t_dinlenme = single(0); */
+    b->t_dinlenme = 0.0F;
+
+    /* 'bms_kestirim_adim:105' b.kararli = false; */
+    b->kararli = false;
+  }
+
+  /* 'bms_kestirim_adim:107' dinlenmis = akim_yok && v_gecerli && b.kararli && b.t_dinlenme >= p.t_dinlenme_min; */
+  v_verilmedi = (v_verilmedi && b->kararli && (b->t_dinlenme >=
+    p->t_dinlenme_min));
+
+  /* 'bms_kestirim_adim:108' if dinlenmis */
+  if (v_verilmedi) {
+    /* 'bms_kestirim_adim:108' , */
+    /* 'bms_kestirim_adim:108' bayrak = bitor(bayrak, DINLENMIS); */
+    bayrak |= 1;
+  }
+
+  /* 'bms_kestirim_adim:111' b.Ah     = b.Ah     + double(ig) * double(Ts) / 3600; */
+  b->Ah += (double)K * p->Ts / 3600.0;
+
+  /* 'bms_kestirim_adim:112' b.Ah_top = b.Ah_top + abs(double(ig)) * double(Ts) / 3600; */
+  b->Ah_top += fabs(K) * p->Ts / 3600.0;
+
+  /* 'bms_kestirim_adim:113' for k = 1:NS */
+  /* 'bms_kestirim_adim:118' for k = 1:NS */
+  for (k = 0; k < 8; k++) {
+    /* 'bms_kestirim_adim:114' b.Q(k) = max(b.Q_olc(k) - b.hiz * single(b.Ah_top - b.Ah_top_olc(k)), single(0.3) * p.Qnom); */
+    di = fmaxf(b->Q_olc[k] - (float)(b->Ah_top - b->Ah_top_olc[k]) * b->hiz,
+               0.3F * p->Qnom);
+    b->Q[k] = di;
+
+    /* 'bms_kestirim_adim:120' adim = Ts / (single(3600) * b.Q(k)); */
+    di = p->Ts / (3600.0F * di);
+
+    /* 'bms_kestirim_adim:121' b.soc(k) = b.soc(k) - double(adim) * double(ig); */
+    b->soc[k] -= (double)di * K;
+
+    /* 'bms_kestirim_adim:122' b.v1(k)  = b.a * b.v1(k) + p.R1 * (single(1) - b.a) * ig; */
+    b->v1[k] = (1.0F - b->a) * p->R1 * K + b->a * b->v1[k];
+
+    /* 'bms_kestirim_adim:123' b.P12(k) = b.a * b.P12(k); */
+    b->P12[k] *= b->a;
+
+    /* 'bms_kestirim_adim:124' b.P22(k) = b.a * b.a * b.P22(k) + p.q_v1; */
+    b->P22[k] = b->a * b->a * b->P22[k] + p->q_v1;
+
+    /* 'bms_kestirim_adim:125' if ~yol_acik */
+    if (!yol_acik) {
+      /* 'bms_kestirim_adim:127' sig = sqrt(b.P11(k)) + adim * (p.sig_ofset + sqrt(b.Pb) + abs(ig) * (p.kazanc_bel + sqrt(b.PQ(k)) / b.Q(k))); */
+      di = ((sqrtf(b->PQ[k]) / b->Q[k] + p->kazanc_bel) * soc_ort +
+            (p->sig_ofset + sqrtf(b->Pb))) * di + sqrtf(b->P11[k]);
+
+      /* 'bms_kestirim_adim:128' if sig > single(0.5) */
+      if (di > 0.5F) {
+        /* 'bms_kestirim_adim:128' , */
+        /* 'bms_kestirim_adim:128' b.P11(k) = single(0.25); */
+        b->P11[k] = 0.25F;
+      } else {
+        /* 'bms_kestirim_adim:128' else */
+        /* 'bms_kestirim_adim:128' , */
+        /* 'bms_kestirim_adim:128' b.P11(k) = sig * sig; */
+        b->P11[k] = di * di;
+      }
+    }
+
+    /* 'bms_kestirim_adim:130' s   = sinirla(single(b.soc(k)), single(0), single(1)); */
+    /* 'bms_kestirim_adim:260' y = min(max(x, alt), ust); */
+    di = fminf(fmaxf((float)b->soc[k], 0.0F), 1.0F);
+
+    /* 'bms_kestirim_adim:131' r0k = tablo_oku(p.r0, s) * b.r0_oran; */
+    alfa = bms_karta_giden_tablo_oku(p->r0, di) * b->r0_oran;
+
+    /* 'bms_kestirim_adim:133' if dinlenmis */
+    if (v_verilmedi) {
+      /* 'bms_kestirim_adim:135' z = b.ocv_f(k); */
+      /* 'bms_kestirim_adim:136' sig_v = max(single(0.5) * (ocv_ters(b.ocv_mono, z + p.sigma_ocv) - ocv_ters(b.ocv_mono, z - p.sigma_ocv)), single(0.001)); */
+      sig_v = fmaxf((bms_karta_giden_ocv_ters(b->ocv_mono, b->ocv_f[k] +
+        p->sigma_ocv) - bms_karta_giden_ocv_ters(b->ocv_mono, b->ocv_f[k] -
+        p->sigma_ocv)) * 0.5F, 0.001F);
+
+      /* 'bms_kestirim_adim:137' soc_v = ocv_ters(b.ocv_mono, z); */
+      HP1 = bms_karta_giden_ocv_ters(b->ocv_mono, b->ocv_f[k]);
+
+      /* 'bms_kestirim_adim:138' R = sig_v * sig_v; */
+      R = sig_v * sig_v;
+
+      /* 'bms_kestirim_adim:140' if sig_v <= p.sigma_ocv / p.esik_dinlenme || b.P11(k) > p.kurtarma_orani * p.kurtarma_orani * sig_v * sig_v */
+      if ((sig_v <= p->sigma_ocv / p->esik_dinlenme) || (b->P11[k] >
+           p->kurtarma_orani * p->kurtarma_orani * sig_v * sig_v)) {
+        /* 'bms_kestirim_adim:141' S  = b.P11(k) + R; */
+        d = b->P11[k];
+        e_v1 = d + R;
+
+        /* 'bms_kestirim_adim:142' K1 = b.P11(k) / S; */
+        s0 = d / e_v1;
+
+        /* 'bms_kestirim_adim:143' K2 = b.P12(k) / S; */
+        alfa = b->P12[k];
+        e_v1 = alfa / e_v1;
+
+        /* 'bms_kestirim_adim:144' e  = soc_v - s; */
+        di = HP1 - di;
+
+        /* 'bms_kestirim_adim:145' b.soc(k) = b.soc(k) + double(K1 * e); */
+        b->soc[k] += s0 * di;
+
+        /* 'bms_kestirim_adim:146' b.v1(k)  = b.v1(k) + K2 * e; */
+        b->v1[k] += e_v1 * di;
+
+        /* 'bms_kestirim_adim:147' b.P22(k) = max(b.P22(k) - K2 * b.P12(k), single(1e-9)); */
+        b->P22[k] = fmaxf(b->P22[k] - e_v1 * alfa, 1.0E-9F);
+
+        /* 'bms_kestirim_adim:148' b.P12(k) = b.P12(k) - K1 * b.P12(k); */
+        b->P12[k] = alfa - s0 * alfa;
+
+        /* 'bms_kestirim_adim:149' b.P11(k) = max(b.P11(k) - K1 * b.P11(k), R); */
+        b->P11[k] = fmaxf(d - s0 * d, R);
+
+        /* 'bms_kestirim_adim:150' bayrak = bitor(bayrak, GERILIM_KULL); */
+        bayrak = (uint8_t)(bayrak | 2);
+      }
+
+      /* 'bms_kestirim_adim:152' if sicaklik >= p.T_kap_min */
+      if (sicaklik >= p->T_kap_min) {
+        /* 'bms_kestirim_adim:153' b.aday_var(k) = true; */
+        b->aday_var[k] = true;
+
+        /* 'bms_kestirim_adim:154' b.aday_soc(k) = soc_v; */
+        b->aday_soc[k] = HP1;
+
+        /* 'bms_kestirim_adim:155' b.aday_sig(k) = sig_v; */
+        b->aday_sig[k] = sig_v;
+
+        /* 'bms_kestirim_adim:156' if sicaklik > p.T_kap_max */
+        if (sicaklik > p->T_kap_max) {
+          /* 'bms_kestirim_adim:156' , */
+          /* 'bms_kestirim_adim:156' b.aday_sig(k) = sig_v + p.kap_sicak_bel; */
+          b->aday_sig[k] = sig_v + p->kap_sicak_bel;
+        }
+
+        /* 'bms_kestirim_adim:157' b.aday_Ah(k)    = b.Ah; */
+        b->aday_Ah[k] = b->Ah;
+
+        /* 'bms_kestirim_adim:158' b.aday_zaman(k) = b.zaman; */
+        b->aday_zaman[k] = b->zaman;
+      }
+    } else {
+      /* 'bms_kestirim_adim:160' else */
+      /* 'bms_kestirim_adim:162' e_r0 = p.r0_bel * r0k * ig; */
+      s0 = p->r0_bel * alfa * K;
+
+      /* 'bms_kestirim_adim:163' e_v1 = p.v1_bel * b.v1(k); */
+      d = b->v1[k];
+      e_v1 = p->v1_bel * d;
+
+      /* 'bms_kestirim_adim:164' R = p.Rn + b.n_kor * (e_r0 * e_r0 + e_v1 * e_v1); */
+      /* 'bms_kestirim_adim:165' z = v_hucre(k) + b.v1(k) + r0k * ig; */
+      z = (giris[k + 1] + d) + alfa * K;
+
+      /* 'bms_kestirim_adim:166' soc_v = ocv_ters(b.ocv_mono, z); */
+      /* 'bms_kestirim_adim:167' [egim, egim_kapi] = egim_bul(b, p, s, soc_v, ig); */
+      bms_karta_giden_egim_bul(b->r0_oran, p->ocv, p->r0, di,
+        bms_karta_giden_ocv_ters(b->ocv_mono, z), K, &sig_v, &alfa);
+
+      /* 'bms_kestirim_adim:168' if v_gecerli && egim_kapi >= p.esik_yuk && egim >= p.esik_yuk && ~adim_bekle */
+      if (v_gecerli && (alfa >= p->esik_yuk) && (sig_v >= p->esik_yuk) &&
+          !i_gecerli) {
+        /* 'bms_kestirim_adim:169' HP1 = egim * b.P11(k) - b.P12(k); */
+        alfa = b->P12[k];
+        d = b->P11[k];
+        HP1 = sig_v * d - alfa;
+
+        /* 'bms_kestirim_adim:170' HP2 = egim * b.P12(k) - b.P22(k); */
+        R = b->P22[k];
+        HP2 = sig_v * alfa - R;
+
+        /* 'bms_kestirim_adim:171' S   = egim * HP1 - HP2 + R; */
+        e_v1 = ((s0 * s0 + e_v1 * e_v1) * b->n_kor + p->Rn) + (sig_v * HP1 - HP2);
+
+        /* 'bms_kestirim_adim:172' K1  = HP1 / S; */
+        s0 = HP1 / e_v1;
+
+        /* 'bms_kestirim_adim:173' K2  = HP2 / S; */
+        e_v1 = HP2 / e_v1;
+
+        /* 'bms_kestirim_adim:174' taban = (p.sigma_ocv / egim) * (p.sigma_ocv / egim); */
+        /* 'bms_kestirim_adim:175' e = z - tablo_oku(p.ocv, s); */
+        di = z - bms_karta_giden_tablo_oku(p->ocv, di);
+
+        /* 'bms_kestirim_adim:176' b.soc(k) = b.soc(k) + double(K1 * e); */
+        b->soc[k] += s0 * di;
+
+        /* 'bms_kestirim_adim:177' b.v1(k)  = b.v1(k) + K2 * e; */
+        b->v1[k] += e_v1 * di;
+
+        /* 'bms_kestirim_adim:178' b.P11(k) = max(b.P11(k) - K1 * HP1, taban); */
+        di = p->sigma_ocv / sig_v;
+        b->P11[k] = fmaxf(d - s0 * HP1, di * di);
+
+        /* 'bms_kestirim_adim:179' b.P12(k) = b.P12(k) - K1 * HP2; */
+        b->P12[k] = alfa - s0 * HP2;
+
+        /* 'bms_kestirim_adim:180' b.P22(k) = max(b.P22(k) - K2 * HP2, single(1e-9)); */
+        b->P22[k] = fmaxf(R - e_v1 * HP2, 1.0E-9F);
+
+        /* 'bms_kestirim_adim:181' bayrak = bitor(bayrak, GERILIM_KULL); */
+        bayrak = (uint8_t)(bayrak | 2);
+      }
+    }
+
+    /* 'bms_kestirim_adim:184' b.soc(k) = min(max(b.soc(k), 0), 1); */
+    b->soc[k] = fmin(fmax(b->soc[k], 0.0), 1.0);
+  }
+
+  /* 'bms_kestirim_adim:188' cikis = zeros(1, 24, 'single'); */
+  memset(&cikis[0], 0, 24U * sizeof(float));
+
+  /* 'bms_kestirim_adim:189' soc_top = single(0); */
+  sicaklik = 0.0F;
+
+  /* 'bms_kestirim_adim:189' Q_top = single(0); */
+  soc_ort = 0.0F;
+
+  /* 'bms_kestirim_adim:189' P_top = single(0); */
+  alfa = 0.0F;
+
+  /* 'bms_kestirim_adim:189' kalan = single(1e9); */
+  d = 1.0E+9F;
+
+  /* 'bms_kestirim_adim:190' for k = 1:NS */
+  for (k = 0; k < 8; k++) {
+    /* 'bms_kestirim_adim:191' s = single(b.soc(k)); */
+    /* 'bms_kestirim_adim:192' cikis(1 + k)  = s; */
+    b_soc = b->soc[k];
+    cikis[k + 1] = (float)b_soc;
+
+    /* 'bms_kestirim_adim:193' cikis(10 + k) = b.Q(k); */
+    di = b->Q[k];
+    cikis[k + 10] = di;
+
+    /* 'bms_kestirim_adim:194' soc_top = soc_top + s; */
+    sicaklik += (float)b_soc;
+
+    /* 'bms_kestirim_adim:194' Q_top = Q_top + b.Q(k); */
+    soc_ort += di;
+
+    /* 'bms_kestirim_adim:194' P_top = P_top + b.P11(k); */
+    alfa += b->P11[k];
+
+    /* 'bms_kestirim_adim:195' kalan = min(kalan, s * b.Q(k)); */
+    d = fminf(d, (float)b_soc * di);
+  }
+
+  /* 'bms_kestirim_adim:197' hedef = Q_top / (single(NS) * p.Qnom); */
+  di = soc_ort / (8.0F * p->Qnom);
+
+  /* 'bms_kestirim_adim:198' if hedef < b.soh_goster */
+  if (di < b->soh_goster) {
+    /* 'bms_kestirim_adim:199' b.soh_goster = b.soh_goster + (Ts / p.tau_soh) * (hedef - b.soh_goster); */
+    b->soh_goster += p->Ts / p->tau_soh * (di - b->soh_goster);
+  }
+
+  /* 'bms_kestirim_adim:201' if b.hiz > single(1e-9) */
+  if (b->hiz > 1.0E-9F) {
+    /* 'bms_kestirim_adim:202' kalan_kap = Q_top / single(NS) - p.soh_omur_sonu * p.Qnom; */
+    /* 'bms_kestirim_adim:203' kalan_cevrim = max(kalan_kap, single(0)) / b.hiz / (single(2) * p.Qnom); */
+    cikis[21] = fmaxf(soc_ort / 8.0F - p->soh_omur_sonu * p->Qnom, 0.0F) /
+      b->hiz / (2.0F * p->Qnom);
+  } else {
+    /* 'bms_kestirim_adim:204' else */
+    /* 'bms_kestirim_adim:205' kalan_cevrim = single(1e6); */
+    cikis[21] = 1.0E+6F;
+  }
+
+  /* 'bms_kestirim_adim:207' cikis(1)  = soc_top / single(NS); */
+  cikis[0] = sicaklik / 8.0F;
+
+  /* 'bms_kestirim_adim:208' cikis(10) = b.soh_goster; */
+  cikis[9] = b->soh_goster;
+
+  /* 'bms_kestirim_adim:209' cikis(19) = b.ofset; */
+  cikis[18] = b->ofset;
+
+  /* 'bms_kestirim_adim:210' cikis(20) = b.r0_oran; */
+  cikis[19] = b->r0_oran;
+
+  /* 'bms_kestirim_adim:211' cikis(21) = kalan; */
+  cikis[20] = d;
+
+  /* 'bms_kestirim_adim:212' cikis(22) = kalan_cevrim; */
+  /* 'bms_kestirim_adim:213' cikis(23) = sqrt(P_top / single(NS)); */
+  cikis[22] = sqrtf(alfa / 8.0F);
+
+  /* 'bms_kestirim_adim:214' cikis(24) = single(bayrak); */
+  cikis[23] = bayrak;
+
+  /* 'bms_kestirim_adim:216' b.i_onceki = ig; */
+  b->i_onceki = K;
+
+  /* 'bms_kestirim_adim:216' b.vort_onceki = vort; */
+  b->vort_onceki = vort;
+
+  /* 'bms_kestirim_adim:216' b.onceki_var = true; */
+  b->onceki_var = true;
 }
+
+float rt_roundf_snf(float u)
+{
+  float y;
+  if (fabsf(u) < 8.388608E+6F) {
+    if (u >= 0.5F) {
+      y = floorf(u + 0.5F);
+    } else if (u > -0.5F) {
+      y = u * 0.0F;
+    } else {
+      y = ceilf(u - 0.5F);
+    }
+  } else {
+    y = u;
+  }
+
+  return y;
+}
+
+/* Output and update for atomic system: '<Root>/BMS Kestirimi' */
+void bms_kestirim(void)
+{
+  double ma;
+  float g[11];
+  float giris[11];
+  float Q0[8];
+  float x[4];
+  float K;
+  float PQ;
+  float Qy;
+  float dS;
+  float sAh;
+  float sig_guclu;
+  int32_t i;
+  uint32_t e_y[16];
+  uint32_t b_y[8];
+  uint32_t c_y[4];
+  uint32_t d_y[2];
+  uint32_t var;
+  uint8_t tmp;
+  bool aday_guclu;
+  bool guard1;
+  bool yol_acik;
+
+  /* MATLAB Function: '<S1>/Kestirim' incorporates:
+   *  Inport: '<Root>/akim'
+   *  Inport: '<Root>/eski_kayit'
+   *  Inport: '<Root>/hucre_gerilimi'
+   *  Inport: '<Root>/kapanis'
+   *  Inport: '<Root>/mosfet_kapali'
+   *  Inport: '<Root>/sicaklik'
+   */
+  /* :  if isempty(b) */
+  if (!bms_karta_giden_DW.b_not_empty) {
+    /* :  p = bms_parametreler(); */
+    bms_karta_giden_DW.p.Qnom = 2.5F;
+    bms_karta_giden_DW.p.Ts = 0.1F;
+    bms_karta_giden_DW.p.P0_soc = 0.04F;
+    bms_karta_giden_DW.p.P0_v1 = 0.0001F;
+    bms_karta_giden_DW.p.soc_kapali_bel = 0.02F;
+    bms_karta_giden_DW.p.q_v1 = 1.0E-7F;
+    bms_karta_giden_DW.p.sig_ofset = 0.02F;
+    bms_karta_giden_DW.p.kazanc_bel = 0.01F;
+    bms_karta_giden_DW.p.Rn = 0.0001F;
+    bms_karta_giden_DW.p.r0_bel = 0.1F;
+    bms_karta_giden_DW.p.v1_bel = 0.3F;
+    bms_karta_giden_DW.p.tau_kor = 30.0F;
+    bms_karta_giden_DW.p.esik_yuk = 0.5F;
+    bms_karta_giden_DW.p.esik_dinlenme = 0.3F;
+    bms_karta_giden_DW.p.kurtarma_orani = 2.0F;
+    bms_karta_giden_DW.p.sigma_ocv = 0.005F;
+    bms_karta_giden_DW.p.I_adim = 3.0F;
+    bms_karta_giden_DW.p.I_dinlenme = 0.3F;
+    bms_karta_giden_DW.p.t_dinlenme_min = 40.0F;
+    bms_karta_giden_DW.p.t_pencere = 30.0F;
+    bms_karta_giden_DW.p.dV_kararli = 0.001F;
+    bms_karta_giden_DW.p.tau_vf = 10.0F;
+    bms_karta_giden_DW.p.sigma_i = 0.05F;
+    bms_karta_giden_DW.p.Pb0 = 0.01F;
+    bms_karta_giden_DW.p.q_ofset = 1.0E-10F;
+    bms_karta_giden_DW.p.esik_soh = 0.3F;
+    bms_karta_giden_DW.p.dS_min = 0.5F;
+    bms_karta_giden_DW.p.PQ0 = 0.0625F;
+    bms_karta_giden_DW.p.soh_surec = 0.025F;
+    bms_karta_giden_DW.p.hiz_esik = 0.01F;
+    bms_karta_giden_DW.p.tau_soh = 3600.0F;
+    bms_karta_giden_DW.p.T_kap_min = 10.0F;
+    bms_karta_giden_DW.p.T_kap_max = 45.0F;
+    bms_karta_giden_DW.p.kap_sicak_bel = 0.02F;
+    bms_karta_giden_DW.p.soh_omur_sonu = 0.8F;
+    bms_karta_giden_DW.p.r0_kazanc = 0.1F;
+    bms_karta_giden_DW.p.V_min_gecerli = 1.0F;
+    bms_karta_giden_DW.p.V_max_gecerli = 4.5F;
+    bms_karta_giden_DW.p.I_max_gecerli = 500.0F;
+
+    /* :  p.ocv = single(ekf.ocv(:)'); */
+    /* :  p.r0 = single(ekf.r0(:)'); */
+    /* :  p.R1 = single(ekf.R1); */
+    bms_karta_giden_DW.p.R1 = (float)bms_karta_giden_P.ekf.R1;
+
+    /* :  p.tau1 = single(ekf.tau1); */
+    bms_karta_giden_DW.p.tau1 = (float)bms_karta_giden_P.ekf.tau1;
+
+    /* :  p.hiz0 = single(ekf.hiz0); */
+    bms_karta_giden_DW.p.hiz0 = (float)bms_karta_giden_P.ekf.hiz0;
+
+    /* :  p.soc0 = single(ekf.SoC0); */
+    bms_karta_giden_DW.p.soc0 = (float)bms_karta_giden_P.ekf.SoC0;
+
+    /* :  b = bms_kestirim_baslat(p); */
+    /* 'bms_kestirim_baslat:3' sifir8 = zeros(1, 8, 'single'); */
+    /* 'bms_kestirim_baslat:3' dsifir8 = zeros(1, 8); */
+    /* 'bms_kestirim_baslat:3' yok8 = false(1, 8); */
+    /* 'bms_kestirim_baslat:6' ocv_mono = p.ocv; */
+    for (i = 0; i < 101; i++) {
+      sig_guclu = (float)bms_karta_giden_P.ekf.ocv[i];
+      bms_karta_giden_DW.p.ocv[i] = sig_guclu;
+      bms_karta_giden_DW.p.r0[i] = (float)bms_karta_giden_P.ekf.r0[i];
+      bms_karta_giden_DW.b.ocv_mono[i] = sig_guclu;
+    }
+
+    /* 'bms_kestirim_baslat:7' for k = 2:101 */
+    for (i = 0; i < 100; i++) {
+      /* 'bms_kestirim_baslat:8' en_az = ocv_mono(k-1) + single(1e-6); */
+      /* 'bms_kestirim_baslat:9' if ocv_mono(k) < en_az */
+      sig_guclu = bms_karta_giden_DW.b.ocv_mono[i];
+      if (bms_karta_giden_DW.b.ocv_mono[i + 1] < sig_guclu + 1.0E-6F) {
+        /* 'bms_kestirim_baslat:9' , */
+        /* 'bms_kestirim_baslat:9' ocv_mono(k) = en_az; */
+        bms_karta_giden_DW.b.ocv_mono[i + 1] = sig_guclu + 1.0E-6F;
+      }
+    }
+
+    /* 'bms_kestirim_baslat:11' b.ocv_mono = ocv_mono; */
+    /* 'bms_kestirim_baslat:12' b.a = exp(-p.Ts / p.tau1); */
+    bms_karta_giden_DW.b.a = expf(-0.1F / bms_karta_giden_DW.p.tau1);
+
+    /* 'bms_kestirim_baslat:13' if p.tau_kor > p.Ts */
+    /* 'bms_kestirim_baslat:13' , */
+    /* 'bms_kestirim_baslat:13' n_kor = p.tau_kor / p.Ts; */
+    bms_karta_giden_DW.b.n_kor = 300.0F;
+
+    /* 'bms_kestirim_baslat:14' b.n_kor = n_kor; */
+    /* 'bms_kestirim_baslat:17' b.soc = double(p.soc0) * ones(1, 8); */
+    /* 'bms_kestirim_baslat:18' b.v1  = sifir8; */
+    /* 'bms_kestirim_baslat:19' b.P11 = p.P0_soc * ones(1, 8, 'single'); */
+    /* 'bms_kestirim_baslat:20' b.P12 = sifir8; */
+    /* 'bms_kestirim_baslat:21' b.P22 = p.P0_v1 * ones(1, 8, 'single'); */
+    /* 'bms_kestirim_baslat:24' b.ofset = single(0); */
+    bms_karta_giden_DW.b.ofset = 0.0F;
+
+    /* 'bms_kestirim_baslat:24' b.Pb = p.Pb0; */
+    bms_karta_giden_DW.b.Pb = 0.01F;
+
+    /* 'bms_kestirim_baslat:25' b.i_onceki = single(0); */
+    bms_karta_giden_DW.b.i_onceki = 0.0F;
+
+    /* 'bms_kestirim_baslat:25' b.vort_onceki = single(0); */
+    bms_karta_giden_DW.b.vort_onceki = 0.0F;
+
+    /* 'bms_kestirim_baslat:25' b.onceki_var = false; */
+    bms_karta_giden_DW.b.onceki_var = false;
+
+    /* 'bms_kestirim_baslat:26' b.t_adim = single(1e4); */
+    bms_karta_giden_DW.b.t_adim = 10000.0F;
+
+    /* 'bms_kestirim_baslat:27' b.r0_oran = single(1); */
+    bms_karta_giden_DW.b.r0_oran = 1.0F;
+
+    /* 'bms_kestirim_baslat:30' b.t_dinlenme = p.t_dinlenme_min; */
+    bms_karta_giden_DW.b.t_dinlenme = 40.0F;
+
+    /* 'bms_kestirim_baslat:30' b.t_pencere = single(0); */
+    bms_karta_giden_DW.b.t_pencere = 0.0F;
+
+    /* 'bms_kestirim_baslat:30' b.n_filtre = single(0); */
+    bms_karta_giden_DW.b.n_filtre = 0.0F;
+
+    /* 'bms_kestirim_baslat:31' b.ocv_f = sifir8; */
+    /* 'bms_kestirim_baslat:31' b.ocv_ref = sifir8; */
+    /* 'bms_kestirim_baslat:31' b.Ah_pencere = 0; */
+    bms_karta_giden_DW.b.Ah_pencere = 0.0;
+
+    /* 'bms_kestirim_baslat:31' b.kararli = false; */
+    bms_karta_giden_DW.b.kararli = false;
+
+    /* 'bms_kestirim_baslat:34' b.zaman = 0; */
+    bms_karta_giden_DW.b.zaman = 0.0;
+
+    /* 'bms_kestirim_baslat:34' b.Ah = 0; */
+    bms_karta_giden_DW.b.Ah = 0.0;
+
+    /* 'bms_kestirim_baslat:34' b.Ah_top = 0; */
+    bms_karta_giden_DW.b.Ah_top = 0.0;
+
+    /* 'bms_kestirim_baslat:35' Q0 = p.Qnom * ones(1, 8, 'single'); */
+    /* 'bms_kestirim_baslat:36' b.Q  = Q0; */
+    /* 'bms_kestirim_baslat:37' b.PQ = p.PQ0 * ones(1, 8, 'single'); */
+    /* 'bms_kestirim_baslat:38' b.Q_olc = Q0; */
+    /* 'bms_kestirim_baslat:38' b.Ah_top_olc = dsifir8; */
+    /* 'bms_kestirim_baslat:39' b.ref_var  = yok8; */
+    /* 'bms_kestirim_baslat:39' b.ref_soc  = sifir8; */
+    /* 'bms_kestirim_baslat:39' b.ref_sig  = sifir8; */
+    /* 'bms_kestirim_baslat:39' b.ref_Ah  = dsifir8; */
+    /* 'bms_kestirim_baslat:39' b.ref_zaman  = dsifir8; */
+    /* 'bms_kestirim_baslat:40' b.aday_var = yok8; */
+    /* 'bms_kestirim_baslat:40' b.aday_soc = sifir8; */
+    /* 'bms_kestirim_baslat:40' b.aday_sig = sifir8; */
+    /* 'bms_kestirim_baslat:40' b.aday_Ah = dsifir8; */
+    /* 'bms_kestirim_baslat:40' b.aday_zaman = dsifir8; */
+    for (i = 0; i < 8; i++) {
+      bms_karta_giden_DW.b.soc[i] = bms_karta_giden_DW.p.soc0;
+      bms_karta_giden_DW.b.v1[i] = 0.0F;
+      bms_karta_giden_DW.b.P11[i] = 0.04F;
+      bms_karta_giden_DW.b.P12[i] = 0.0F;
+      bms_karta_giden_DW.b.P22[i] = 0.0001F;
+      bms_karta_giden_DW.b.ocv_f[i] = 0.0F;
+      bms_karta_giden_DW.b.ocv_ref[i] = 0.0F;
+      bms_karta_giden_DW.b.Q[i] = 2.5F;
+      bms_karta_giden_DW.b.PQ[i] = 0.0625F;
+      bms_karta_giden_DW.b.Q_olc[i] = 2.5F;
+      bms_karta_giden_DW.b.Ah_top_olc[i] = 0.0;
+      bms_karta_giden_DW.b.ref_var[i] = false;
+      bms_karta_giden_DW.b.ref_soc[i] = 0.0F;
+      bms_karta_giden_DW.b.ref_sig[i] = 0.0F;
+      bms_karta_giden_DW.b.ref_Ah[i] = 0.0;
+      bms_karta_giden_DW.b.ref_zaman[i] = 0.0;
+      bms_karta_giden_DW.b.aday_var[i] = false;
+      bms_karta_giden_DW.b.aday_soc[i] = 0.0F;
+      bms_karta_giden_DW.b.aday_sig[i] = 0.0F;
+      bms_karta_giden_DW.b.aday_Ah[i] = 0.0;
+      bms_karta_giden_DW.b.aday_zaman[i] = 0.0;
+    }
+
+    /* 'bms_kestirim_baslat:41' b.hiz = p.hiz0; */
+    bms_karta_giden_DW.b.hiz = bms_karta_giden_DW.p.hiz0;
+
+    /* 'bms_kestirim_baslat:41' b.n_guclu = uint32(0); */
+    bms_karta_giden_DW.b.n_guclu = 0U;
+
+    /* 'bms_kestirim_baslat:41' b.Q_guclu = p.Qnom; */
+    bms_karta_giden_DW.b.Q_guclu = 2.5F;
+
+    /* 'bms_kestirim_baslat:41' b.Ah_top_guclu = 0; */
+    bms_karta_giden_DW.b.Ah_top_guclu = 0.0;
+
+    /* 'bms_kestirim_baslat:42' b.soh_goster = single(1); */
+    bms_karta_giden_DW.b.soh_goster = 1.0F;
+    bms_karta_giden_DW.b_not_empty = true;
+
+    /* :  b = bms_kayit_yukle(b, p, uint32(eski_kayit(:)')); */
+    bms_karta_giden_bms_kayit_yukle(&bms_karta_giden_DW.b, 0.02F,
+      bms_karta_giden_U.eski_kayit);
+
+    /* :  yol_ms = uint32(0); */
+    /* :  w = zeros(1, 88, 'uint32'); */
+    /* :  n_kayit = uint32(0); */
+    /* :  var_kayit = false; */
+    /* :  kayitli_soc = single(0); */
+    /* :  onceki_kapanis = false; */
+  }
+
+  /* :  giris = single([akim, v_hucre(:)', sicaklik, mosfet_kapali]); */
+  giris[0] = (float)bms_karta_giden_U.akim;
+  for (i = 0; i < 8; i++) {
+    giris[i + 1] = (float)bms_karta_giden_U.hucre_gerilimi[i];
+  }
+
+  giris[9] = (float)bms_karta_giden_U.sicaklik;
+  giris[10] = (float)bms_karta_giden_U.mosfet_kapali;
+
+  /* :  [yol_ms, g] = bms_olcum_cevir(yol_ms, giris, b.ofset); */
+  /* 'bms_olcum_cevir:6' BEKLE_MS = uint32(500); */
+  /* 'bms_olcum_cevir:6' KALIBRE_MS = uint32(60000); */
+  /* 'bms_olcum_cevir:6' PERIYOT_MS = uint32(100); */
+  /* 'bms_olcum_cevir:7' YOL_ACIK_MAX_MA = 500; */
+  /* 'bms_olcum_cevir:7' KART_A = single(50) / single(1000); */
+  /* 'bms_olcum_cevir:9' g = giris; */
+  for (i = 0; i < 11; i++) {
+    g[i] = giris[i];
+  }
+
+  /* 'bms_olcum_cevir:10' ok = isfinite(giris(1)) && isfinite(giris(10)); */
+  aday_guclu = (!rtIsInfF(giris[0]) && !rtIsNaNF(giris[0]) && (!rtIsInfF((float)
+    bms_karta_giden_U.sicaklik) && !rtIsNaNF((float)bms_karta_giden_U.sicaklik)));
+
+  /* 'bms_olcum_cevir:11' ma = 0; */
+  ma = 0.0;
+
+  /* 'bms_olcum_cevir:12' if ok */
+  if (aday_guclu) {
+    /* 'bms_olcum_cevir:13' ma = round(double(-giris(1) * single(1000))); */
+    ma = rt_roundd_snf((double)(-giris[0] * 1000.0F));
+
+    /* 'bms_olcum_cevir:14' g(1) = -single(ma) / single(1000); */
+    g[0] = -(float)ma / 1000.0F;
+
+    /* 'bms_olcum_cevir:15' for k = 2:9 */
+    for (i = 0; i < 8; i++) {
+      /* 'bms_olcum_cevir:16' if isfinite(giris(k)) */
+      sig_guclu = giris[i + 1];
+      if (!rtIsInfF(sig_guclu) && !rtIsNaNF(sig_guclu)) {
+        /* 'bms_olcum_cevir:17' mv = min(max(round(double(giris(k) * single(1000))), 0), 65535); */
+        /* 'bms_olcum_cevir:18' g(k) = single(mv) / single(1000); */
+        g[i + 1] = (float)fmin(fmax(rt_roundd_snf((double)(sig_guclu * 1000.0F)),
+          0.0), 65535.0) / 1000.0F;
+      }
+    }
+
+    /* 'bms_olcum_cevir:21' g(10) = single(round(double(giris(10) * single(10)))) / single(10); */
+    g[9] = (float)rt_roundd_snf((double)((float)bms_karta_giden_U.sicaklik *
+      10.0F)) / 10.0F;
+  } else {
+    /* 'bms_olcum_cevir:22' else */
+    /* 'bms_olcum_cevir:23' g(1:10) = single(NaN); */
+    for (i = 0; i < 10; i++) {
+      g[i] = (rtNaNF);
+    }
+  }
+
+  /* 'bms_olcum_cevir:26' yol_acik = false; */
+  yol_acik = false;
+
+  /* 'bms_olcum_cevir:27' if giris(11) > 0.5 */
+  if ((float)bms_karta_giden_U.mosfet_kapali > 0.5F) {
+    /* 'bms_olcum_cevir:28' if yol_ms < BEKLE_MS + KALIBRE_MS */
+    if (bms_karta_giden_DW.yol_ms < 60500U) {
+      /* 'bms_olcum_cevir:28' , */
+      /* 'bms_olcum_cevir:28' yol_ms = yol_ms + PERIYOT_MS; */
+      bms_karta_giden_DW.yol_ms += /*MW:OvSatOk*/ 100U;
+    }
+
+    /* 'bms_olcum_cevir:29' yol_acik = yol_ms >= BEKLE_MS && ~(ok && abs(ma) > YOL_ACIK_MAX_MA); */
+    if (bms_karta_giden_DW.yol_ms >= 500U) {
+      yol_acik = (!aday_guclu || !(fabs(ma) > 500.0));
+    }
+  } else {
+    /* 'bms_olcum_cevir:30' else */
+    /* 'bms_olcum_cevir:31' yol_ms = uint32(0); */
+    bms_karta_giden_DW.yol_ms = 0U;
+  }
+
+  /* 'bms_olcum_cevir:34' if ~yol_acik */
+  if (!yol_acik) {
+    /* 'bms_olcum_cevir:35' g(1) = g(1) + KART_A; */
+    g[0] += 0.05F;
+  } else if (bms_karta_giden_DW.yol_ms >= 60500U) {
+    /* 'bms_olcum_cevir:36' elseif yol_ms >= BEKLE_MS + KALIBRE_MS */
+    /* 'bms_olcum_cevir:37' g(1) = KART_A + ofset; */
+    g[0] = bms_karta_giden_DW.b.ofset + 0.05F;
+
+    /* 'bms_olcum_cevir:38' yol_acik = false; */
+    yol_acik = false;
+  }
+
+  /* 'bms_olcum_cevir:40' g(11) = single(yol_acik); */
+  g[10] = yol_acik;
+
+  /* :  [b, y] = bms_kestirim_adim(b, p, g); */
+  bms_karta_gid_bms_kestirim_adim(&bms_karta_giden_DW.b, &bms_karta_giden_DW.p,
+    g, bms_karta_giden_Y.cikislar);
+
+  /* :  kayit_yaz = false; */
+  bms_karta_giden_Y.kayit_yaz = false;
+
+  /* :  bayrak = uint8(y(24)); */
+  K = rt_roundf_snf(bms_karta_giden_Y.cikislar[23]);
+  if (K < 256.0F) {
+    if (K >= 0.0F) {
+      tmp = (uint8_t)K;
+    } else {
+      tmp = 0U;
+    }
+  } else {
+    tmp = UINT8_MAX;
+  }
+
+  /* :  n_kayit = n_kayit + uint32(1); */
+  var = bms_karta_giden_DW.n_kayit + /*MW:OvSatOk*/ 1U;
+  if (bms_karta_giden_DW.n_kayit + 1U < bms_karta_giden_DW.n_kayit) {
+    var = UINT32_MAX;
+  }
+
+  bms_karta_giden_DW.n_kayit = var;
+
+  /* :  if bitand(bayrak, uint8(4)) == 0 */
+  if ((tmp & 4U) == 0U) {
+    /* :  kayit_yaz = var_kayit && (n_kayit >= 6000 || abs(y(1) - kayitli_soc) >= single(0.01) || bitand(bayrak, uint8(8)) ~= 0); */
+    bms_karta_giden_Y.kayit_yaz = (bms_karta_giden_DW.var_kayit &&
+      ((bms_karta_giden_DW.n_kayit >= 6000U) || ((fabsf
+      (bms_karta_giden_Y.cikislar[0] - bms_karta_giden_DW.kayitli_soc) >= 0.01F)
+      || ((tmp & 8U) != 0U))));
+
+    /* :  if ~var_kayit || kayit_yaz */
+    if (!bms_karta_giden_DW.var_kayit || bms_karta_giden_Y.kayit_yaz) {
+      /* :  , */
+      /* :  var_kayit = true; */
+      bms_karta_giden_DW.var_kayit = true;
+
+      /* :  n_kayit = uint32(0); */
+      bms_karta_giden_DW.n_kayit = 0U;
+
+      /* :  kayitli_soc = y(1); */
+      bms_karta_giden_DW.kayitli_soc = bms_karta_giden_Y.cikislar[0];
+    }
+  }
+
+  /* :  if kapanis && ~onceki_kapanis */
+  if (bms_karta_giden_U.kapanis && !bms_karta_giden_DW.onceki_kapanis) {
+    /* :  b = bms_kapasite_isle(b, p); */
+    /* 'bms_kapasite_isle:4' NS = 8; */
+    /* 'bms_kapasite_isle:5' sig_guclu = p.sigma_ocv / p.esik_soh; */
+    sig_guclu = bms_karta_giden_DW.p.sigma_ocv / bms_karta_giden_DW.p.esik_soh;
+
+    /* 'bms_kapasite_isle:6' islendi = false; */
+    /* 'bms_kapasite_isle:6' n_guclu_olcum = 0; */
+    ma = 0.0;
+
+    /* 'bms_kapasite_isle:7' for k = 1:NS */
+    for (i = 0; i < 8; i++) {
+      /* 'bms_kapasite_isle:8' if ~b.aday_var(k) */
+      if (bms_karta_giden_DW.b.aday_var[i]) {
+        /* 'bms_kapasite_isle:9' aday_guclu = b.aday_sig(k) <= sig_guclu; */
+        aday_guclu = (bms_karta_giden_DW.b.aday_sig[i] <= sig_guclu);
+
+        /* 'bms_kapasite_isle:10' dS = abs(b.aday_soc(k) - b.ref_soc(k)); */
+        dS = fabsf(bms_karta_giden_DW.b.aday_soc[i] -
+                   bms_karta_giden_DW.b.ref_soc[i]);
+
+        /* 'bms_kapasite_isle:11' if b.ref_var(k) && dS > p.dS_min */
+        if (bms_karta_giden_DW.b.ref_var[i] && (dS > bms_karta_giden_DW.p.dS_min))
+        {
+          /* 'bms_kapasite_isle:12' Qy  = single(abs(b.aday_Ah(k) - b.ref_Ah(k))) / dS; */
+          Qy = (float)fabs(bms_karta_giden_DW.b.aday_Ah[i] -
+                           bms_karta_giden_DW.b.ref_Ah[i]) / dS;
+
+          /* 'bms_kapasite_isle:13' sAh = (p.sig_ofset + sqrt(b.Pb)) * single((b.aday_zaman(k) - b.ref_zaman(k)) / 3600); */
+          sAh = (float)((bms_karta_giden_DW.b.aday_zaman[i] -
+                         bms_karta_giden_DW.b.ref_zaman[i]) / 3600.0) *
+            (bms_karta_giden_DW.p.sig_ofset + sqrtf(bms_karta_giden_DW.b.Pb));
+
+          /* 'bms_kapasite_isle:14' RQ  = (Qy * Qy * (b.aday_sig(k) * b.aday_sig(k) + b.ref_sig(k) * b.ref_sig(k)) + sAh * sAh) / (dS * dS); */
+          PQ = bms_karta_giden_DW.b.aday_sig[i];
+          K = bms_karta_giden_DW.b.ref_sig[i];
+          dS = ((PQ * PQ + K * K) * (Qy * Qy) + sAh * sAh) / (dS * dS);
+
+          /* 'bms_kapasite_isle:15' fark = Qy - b.Q(k); */
+          sAh = bms_karta_giden_DW.b.Q[i];
+          Qy -= sAh;
+
+          /* 'bms_kapasite_isle:16' if aday_guclu && b.ref_sig(k) <= sig_guclu */
+          if (aday_guclu && (K <= sig_guclu)) {
+            /* 'bms_kapasite_isle:17' PQ = b.PQ(k) + p.soh_surec * p.soh_surec; */
+            PQ = bms_karta_giden_DW.p.soh_surec * bms_karta_giden_DW.p.soh_surec
+              + bms_karta_giden_DW.b.PQ[i];
+
+            /* 'bms_kapasite_isle:18' if fark * fark <= single(9) * (PQ + RQ) */
+            K = PQ + dS;
+            if (Qy * Qy <= K * 9.0F) {
+              /* 'bms_kapasite_isle:19' K = PQ / (PQ + RQ); */
+              K = PQ / K;
+
+              /* 'bms_kapasite_isle:20' b.Q(k)  = b.Q(k) + K * fark; */
+              sAh += K * Qy;
+              bms_karta_giden_DW.b.Q[i] = sAh;
+
+              /* 'bms_kapasite_isle:21' b.PQ(k) = (single(1) - K) * PQ; */
+              bms_karta_giden_DW.b.PQ[i] = (1.0F - K) * PQ;
+
+              /* 'bms_kapasite_isle:22' b.Q_olc(k) = b.Q(k); */
+              bms_karta_giden_DW.b.Q_olc[i] = sAh;
+
+              /* 'bms_kapasite_isle:22' b.Ah_top_olc(k) = b.Ah_top; */
+              bms_karta_giden_DW.b.Ah_top_olc[i] = bms_karta_giden_DW.b.Ah_top;
+
+              /* 'bms_kapasite_isle:23' islendi = true; */
+              /* 'bms_kapasite_isle:24' if RQ < p.hiz_esik * p.hiz_esik */
+              if (dS < bms_karta_giden_DW.p.hiz_esik *
+                  bms_karta_giden_DW.p.hiz_esik) {
+                /* 'bms_kapasite_isle:24' , */
+                /* 'bms_kapasite_isle:24' n_guclu_olcum = n_guclu_olcum + 1; */
+                ma++;
+              }
+            } else {
+              /* 'bms_kapasite_isle:25' else */
+              /* 'bms_kapasite_isle:26' b.PQ(k) = PQ; */
+              bms_karta_giden_DW.b.PQ[i] = PQ;
+            }
+          } else {
+            PQ = bms_karta_giden_DW.b.PQ[i];
+            if (PQ > bms_karta_giden_DW.p.kurtarma_orani *
+                bms_karta_giden_DW.p.kurtarma_orani * dS) {
+              /* 'bms_kapasite_isle:28' elseif b.PQ(k) > p.kurtarma_orani * p.kurtarma_orani * RQ */
+              /* 'bms_kapasite_isle:29' K = b.PQ(k) / (b.PQ(k) + RQ); */
+              K = PQ / (PQ + dS);
+
+              /* 'bms_kapasite_isle:30' b.Q(k)  = b.Q(k) + K * fark; */
+              sAh += K * Qy;
+              bms_karta_giden_DW.b.Q[i] = sAh;
+
+              /* 'bms_kapasite_isle:31' b.PQ(k) = max((single(1) - K) * b.PQ(k), RQ); */
+              bms_karta_giden_DW.b.PQ[i] = fmaxf((1.0F - K) * PQ, dS);
+
+              /* 'bms_kapasite_isle:32' b.Q_olc(k) = b.Q(k); */
+              bms_karta_giden_DW.b.Q_olc[i] = sAh;
+
+              /* 'bms_kapasite_isle:32' b.Ah_top_olc(k) = b.Ah_top; */
+              bms_karta_giden_DW.b.Ah_top_olc[i] = bms_karta_giden_DW.b.Ah_top;
+
+              /* 'bms_kapasite_isle:33' islendi = true; */
+            }
+          }
+        }
+
+        /* 'bms_kapasite_isle:37' if aday_guclu || ~b.ref_var(k) || (b.ref_sig(k) > sig_guclu && b.aday_sig(k) <= b.ref_sig(k)) */
+        guard1 = false;
+        if (aday_guclu || !bms_karta_giden_DW.b.ref_var[i]) {
+          guard1 = true;
+        } else {
+          K = bms_karta_giden_DW.b.ref_sig[i];
+          if ((K > sig_guclu) && (bms_karta_giden_DW.b.aday_sig[i] <= K)) {
+            guard1 = true;
+          }
+        }
+
+        if (guard1) {
+          /* 'bms_kapasite_isle:38' b.ref_var(k) = true; */
+          bms_karta_giden_DW.b.ref_var[i] = true;
+
+          /* 'bms_kapasite_isle:38' b.ref_soc(k)   = b.aday_soc(k); */
+          bms_karta_giden_DW.b.ref_soc[i] = bms_karta_giden_DW.b.aday_soc[i];
+
+          /* 'bms_kapasite_isle:38' b.ref_sig(k) = b.aday_sig(k); */
+          bms_karta_giden_DW.b.ref_sig[i] = bms_karta_giden_DW.b.aday_sig[i];
+
+          /* 'bms_kapasite_isle:39' b.ref_Ah(k)  = b.aday_Ah(k); */
+          bms_karta_giden_DW.b.ref_Ah[i] = bms_karta_giden_DW.b.aday_Ah[i];
+
+          /* 'bms_kapasite_isle:39' b.ref_zaman(k) = b.aday_zaman(k); */
+          bms_karta_giden_DW.b.ref_zaman[i] = bms_karta_giden_DW.b.aday_zaman[i];
+        }
+
+        /* 'bms_kapasite_isle:41' b.aday_var(k) = false; */
+        bms_karta_giden_DW.b.aday_var[i] = false;
+      } else {
+        /* 'bms_kapasite_isle:8' , */
+      }
+    }
+
+    /* 'bms_kapasite_isle:43' if n_guclu_olcum == NS */
+    if (ma == 8.0) {
+      /* 'bms_kapasite_isle:44' Qort = single(0); */
+      sig_guclu = 0.0F;
+
+      /* 'bms_kapasite_isle:45' for k = 1:NS */
+      for (i = 0; i < 8; i++) {
+        /* 'bms_kapasite_isle:45' , */
+        /* 'bms_kapasite_isle:45' Qort = Qort + b.Q(k); */
+        sig_guclu += bms_karta_giden_DW.b.Q[i];
+      }
+
+      /* 'bms_kapasite_isle:46' Qort = Qort / single(NS); */
+      sig_guclu /= 8.0F;
+
+      /* 'bms_kapasite_isle:47' if b.n_guclu >= 1 && b.Ah_top > b.Ah_top_guclu + 1 */
+      if ((bms_karta_giden_DW.b.n_guclu >= 1U) && (bms_karta_giden_DW.b.Ah_top >
+           bms_karta_giden_DW.b.Ah_top_guclu + 1.0)) {
+        /* 'bms_kapasite_isle:48' hiz_yeni = max((b.Q_guclu - Qort) / single(b.Ah_top - b.Ah_top_guclu), single(0)); */
+        /* 'bms_kapasite_isle:49' b.hiz = single(0.5) * b.hiz + single(0.5) * hiz_yeni; */
+        bms_karta_giden_DW.b.hiz = fmaxf((bms_karta_giden_DW.b.Q_guclu -
+          sig_guclu) / (float)(bms_karta_giden_DW.b.Ah_top -
+          bms_karta_giden_DW.b.Ah_top_guclu), 0.0F) * 0.5F + 0.5F *
+          bms_karta_giden_DW.b.hiz;
+      }
+
+      /* 'bms_kapasite_isle:51' b.n_guclu = b.n_guclu + uint32(1); */
+      var = bms_karta_giden_DW.b.n_guclu + /*MW:OvSatOk*/ 1U;
+      if (bms_karta_giden_DW.b.n_guclu + 1U < bms_karta_giden_DW.b.n_guclu) {
+        var = UINT32_MAX;
+      }
+
+      bms_karta_giden_DW.b.n_guclu = var;
+
+      /* 'bms_kapasite_isle:52' b.Q_guclu = Qort; */
+      bms_karta_giden_DW.b.Q_guclu = sig_guclu;
+
+      /* 'bms_kapasite_isle:52' b.Ah_top_guclu = b.Ah_top; */
+      bms_karta_giden_DW.b.Ah_top_guclu = bms_karta_giden_DW.b.Ah_top;
+    }
+
+    /* :  kayit_yaz = true; */
+    bms_karta_giden_Y.kayit_yaz = true;
+  }
+
+  /* :  onceki_kapanis = kapanis; */
+  bms_karta_giden_DW.onceki_kapanis = bms_karta_giden_U.kapanis;
+
+  /* :  if kayit_yaz */
+  if (bms_karta_giden_Y.kayit_yaz) {
+    /* :  , */
+    /* :  w = bms_kayit_olustur(b); */
+    /* 'bms_kayit_olustur:4' w = zeros(1, 88, 'uint32'); */
+    memset(&bms_karta_giden_DW.w[0], 0, 88U * sizeof(uint32_t));
+
+    /* 'bms_kayit_olustur:5' w(1)     = uint32(5); */
+    bms_karta_giden_DW.w[0] = 5U;
+
+    /* 'bms_kayit_olustur:6' w(2:9)   = typecast(single(b.soc), 'uint32'); */
+    for (i = 0; i < 8; i++) {
+      Q0[i] = (float)bms_karta_giden_DW.b.soc[i];
+    }
+
+    memcpy((void *)&b_y[0], (void *)&Q0[0], (size_t)8 * sizeof(uint32_t));
+    for (i = 0; i < 8; i++) {
+      bms_karta_giden_DW.w[i + 1] = b_y[i];
+    }
+
+    /* 'bms_kayit_olustur:7' w(10:17) = typecast(b.Q, 'uint32'); */
+    memcpy((void *)&b_y[0], (void *)&bms_karta_giden_DW.b.Q[0], (size_t)8 *
+           sizeof(uint32_t));
+    for (i = 0; i < 8; i++) {
+      bms_karta_giden_DW.w[i + 9] = b_y[i];
+    }
+
+    /* 'bms_kayit_olustur:8' w(18:25) = typecast(b.PQ, 'uint32'); */
+    memcpy((void *)&b_y[0], (void *)&bms_karta_giden_DW.b.PQ[0], (size_t)8 *
+           sizeof(uint32_t));
+    for (i = 0; i < 8; i++) {
+      bms_karta_giden_DW.w[i + 17] = b_y[i];
+    }
+
+    /* 'bms_kayit_olustur:9' w(26:33) = typecast(b.P11, 'uint32'); */
+    memcpy((void *)&b_y[0], (void *)&bms_karta_giden_DW.b.P11[0], (size_t)8 *
+           sizeof(uint32_t));
+    for (i = 0; i < 8; i++) {
+      bms_karta_giden_DW.w[i + 25] = b_y[i];
+    }
+
+    /* 'bms_kayit_olustur:10' w(34:37) = typecast([b.ofset, b.r0_oran, b.hiz, b.soh_goster], 'uint32'); */
+    x[0] = bms_karta_giden_DW.b.ofset;
+    x[1] = bms_karta_giden_DW.b.r0_oran;
+    x[2] = bms_karta_giden_DW.b.hiz;
+    x[3] = bms_karta_giden_DW.b.soh_goster;
+    memcpy((void *)&c_y[0], (void *)&x[0], (size_t)4 * sizeof(uint32_t));
+    bms_karta_giden_DW.w[33] = c_y[0];
+    bms_karta_giden_DW.w[34] = c_y[1];
+    bms_karta_giden_DW.w[35] = c_y[2];
+    bms_karta_giden_DW.w[36] = c_y[3];
+
+    /* 'bms_kayit_olustur:11' w(39:40) = typecast(b.Ah_top, 'uint32'); */
+    memcpy((void *)&d_y[0], (void *)&bms_karta_giden_DW.b.Ah_top, (size_t)2 *
+           sizeof(uint32_t));
+    bms_karta_giden_DW.w[38] = d_y[0];
+    bms_karta_giden_DW.w[39] = d_y[1];
+
+    /* 'bms_kayit_olustur:12' w(41)    = b.n_guclu; */
+    bms_karta_giden_DW.w[40] = bms_karta_giden_DW.b.n_guclu;
+
+    /* 'bms_kayit_olustur:13' w(42)    = typecast(b.Q_guclu, 'uint32'); */
+    memcpy((void *)&bms_karta_giden_DW.w[41], (void *)
+           &bms_karta_giden_DW.b.Q_guclu, (size_t)1 * sizeof(uint32_t));
+
+    /* 'bms_kayit_olustur:14' w(43:44) = typecast(b.Ah_top_guclu, 'uint32'); */
+    memcpy((void *)&d_y[0], (void *)&bms_karta_giden_DW.b.Ah_top_guclu, (size_t)
+           2 * sizeof(uint32_t));
+    bms_karta_giden_DW.w[42] = d_y[0];
+    bms_karta_giden_DW.w[43] = d_y[1];
+
+    /* 'bms_kayit_olustur:15' w(45:46) = typecast(b.Ah, 'uint32'); */
+    memcpy((void *)&d_y[0], (void *)&bms_karta_giden_DW.b.Ah, (size_t)2 * sizeof
+           (uint32_t));
+    bms_karta_giden_DW.w[44] = d_y[0];
+    bms_karta_giden_DW.w[45] = d_y[1];
+
+    /* 'bms_kayit_olustur:16' w(47:62) = typecast(b.ref_Ah, 'uint32'); */
+    memcpy((void *)&e_y[0], (void *)&bms_karta_giden_DW.b.ref_Ah[0], (size_t)16 *
+           sizeof(uint32_t));
+    memcpy(&bms_karta_giden_DW.w[46], &e_y[0], sizeof(uint32_t) << 4U);
+
+    /* 'bms_kayit_olustur:17' w(63:70) = typecast(b.ref_soc, 'uint32'); */
+    memcpy((void *)&b_y[0], (void *)&bms_karta_giden_DW.b.ref_soc[0], (size_t)8 *
+           sizeof(uint32_t));
+    for (i = 0; i < 8; i++) {
+      bms_karta_giden_DW.w[i + 62] = b_y[i];
+    }
+
+    /* 'bms_kayit_olustur:18' w(71:78) = typecast(b.ref_sig, 'uint32'); */
+    memcpy((void *)&b_y[0], (void *)&bms_karta_giden_DW.b.ref_sig[0], (size_t)8 *
+           sizeof(uint32_t));
+
+    /* 'bms_kayit_olustur:19' yas = zeros(1, 8, 'single'); */
+    /* 'bms_kayit_olustur:19' var = uint32(0); */
+    var = 0U;
+
+    /* 'bms_kayit_olustur:20' for k = 1:8 */
+    for (i = 0; i < 8; i++) {
+      bms_karta_giden_DW.w[i + 70] = b_y[i];
+      Q0[i] = 0.0F;
+
+      /* 'bms_kayit_olustur:21' if b.ref_var(k) */
+      if (bms_karta_giden_DW.b.ref_var[i]) {
+        /* 'bms_kayit_olustur:22' yas(k) = single(b.zaman - b.ref_zaman(k)); */
+        Q0[i] = (float)(bms_karta_giden_DW.b.zaman -
+                        bms_karta_giden_DW.b.ref_zaman[i]);
+
+        /* 'bms_kayit_olustur:23' var = bitor(var, bitshift(uint32(1), k - 1)); */
+        var |= 1U << i;
+      }
+    }
+
+    /* 'bms_kayit_olustur:26' w(79:86) = typecast(yas, 'uint32'); */
+    memcpy((void *)&b_y[0], (void *)&Q0[0], (size_t)8 * sizeof(uint32_t));
+    for (i = 0; i < 8; i++) {
+      bms_karta_giden_DW.w[i + 78] = b_y[i];
+    }
+
+    /* 'bms_kayit_olustur:27' w(87)    = var; */
+    bms_karta_giden_DW.w[86] = var;
+
+    /* 'bms_kayit_olustur:28' w(88)    = bms_crc32(w); */
+    bms_karta_giden_DW.w[87] = bms_karta_giden_bms_crc32(bms_karta_giden_DW.w);
+  }
+
+  /* Outport: '<Root>/kayit' incorporates:
+   *  MATLAB Function: '<S1>/Kestirim'
+   */
+  /* :  cikis = y(:); */
+  /* :  kayit = w(:); */
+  memcpy(&bms_karta_giden_Y.kayit[0], &bms_karta_giden_DW.w[0], 88U * sizeof
+         (uint32_t));
+
+  /* Outport: '<Root>/SoC' incorporates:
+   *  MATLAB Function: '<S1>/Kestirim'
+   */
+  /* :  soc   = double(y(1)); */
+  bms_karta_giden_Y.SoC = bms_karta_giden_Y.cikislar[0];
+
+  /* Outport: '<Root>/SoH' incorporates:
+   *  MATLAB Function: '<S1>/Kestirim'
+   */
+  /* :  soh   = double(y(10)); */
+  bms_karta_giden_Y.SoH = bms_karta_giden_Y.cikislar[9];
+
+  /* Outport: '<Root>/ofset' incorporates:
+   *  MATLAB Function: '<S1>/Kestirim'
+   */
+  /* :  ofset = double(y(19)); */
+  bms_karta_giden_Y.ofset = bms_karta_giden_Y.cikislar[18];
+}
+
+/*
+ * File trailer for generated code.
+ *
+ * [EOF]
+ */

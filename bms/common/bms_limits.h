@@ -57,6 +57,8 @@
 #define LIM_PRECHG_TIMEOUT_MS          100U       /* ön şarj bu sürede bitmezse iptal */
 #define LIM_PRECHG_OVERLAP_MS          5U         /* DSG ve PRECHG birlikte açık kalma süresi */
 
+#define LIM_BOOT_CAL_MS                20000U     /* açılışta akım ofseti öğrenilirken FET'lerin kapalı kaldığı süre: 20 s */
+
 #define LIM_LATCH_RST_PULSE_MS         10U        /* Katman 2 mandalını silme darbesi (PC10) */
 #define LIM_LATCH_RST_SETTLE_MS        5U         /* darbeden sonra PC6'ya bakmadan önce bekleme */
 #define LIM_LATCH_RST_WAIT_MS          3000U      /* tetiklenmeden ya da son denemeden sonra en az bekleme */

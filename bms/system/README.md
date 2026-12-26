@@ -112,9 +112,11 @@ temizler (Estimation da 100 ms periyotlu, IWDG süresi ~500 ms), `MB_PROT_ADC` v
 2. `bsp_uart_init()`, `bsp_adc_init()`, `bsp_flash_init()` (hata olsa da devam), flash hazırsa `storage_init()`, sonra `storage_image_load()` ve açılış sayacının artırılması,
    `bsp_can_init(CAN_MSG_HOST_ID)` (hatta açılışta katılır),
    `measurement_init()`,
-   `protection_init(!power_reset)`, `bq_protection_init()`, `statemachine_init(iwdg_reset)` (watchdog resetinden sonra FET'ler ON komutu bekler), `estimation_init()` (son kayıtla, yoksa kayıtsız); BQ76952
+   `protection_init(!power_reset)`, `bq_protection_init()`, `estimation_init()` (son kayıtla, yoksa kayıtsız),
+   `statemachine_init(iwdg_reset, offset_cal_needed)` (watchdog resetinden sonra FET'ler ON komutu bekler; kayıt yoksa ya da
+   `estimation_init` `BMS_OK` dönmediyse normal açılışta 20 s kapalı kalır); BQ76952
    init `measurement_bq_step()` içinde, Afe görevinin ilk turunda
-3. UART'a açılış satırı, IWDG reset nedeni, başarısız init'ler (ad + `bms_status_t` sayısı)
+3. UART'a açılış satırı, IWDG reset nedeni, 20 s bekleme yapılacaksa bunu bildiren satır, başarısız init'ler (ad + `bms_status_t` sayısı)
 4. `pack_cells_init()`, altı tek elemanlı kuyruğun, komut ve arıza kuyruklarının oluşturulması
 5. Yedi görevin oluşturulması
 6. `bsp_adc_set_callback(adc_isr)`

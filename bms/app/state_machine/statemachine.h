@@ -34,7 +34,7 @@ typedef struct
     sm_command_t  command;
 } sm_data_t;
 
-void statemachine_init(bool wait_command);
+void statemachine_init(bool wait_command, bool calibrate);
 void statemachine_step(const sm_data_t *data);
 bool statemachine_fault_waiting(void);
 bool statemachine_prechg_timed_out(void);

@@ -12,7 +12,9 @@ DSG'nin ön şarj sırası için küçük bir adım değişkeni (`dsg_step`) tut
 - `bool statemachine_fault_waiting(void)`: bir yön arıza (`LATCHED_FAULTS`), PC6 ya da ön şarj zaman aşımı yüzünden
   komut bekliyorsa `true` (arıza LED'i `LED_FAULT`, kırmızı, için). Elle OFF sayılmaz; o yönün ON komutu kabul
   edilince silinir.
-- `statemachine_init(bool wait_command)`: açılışta bir kez, görev başlamadan çağrılır; `true` ise (watchdog reseti) iki yön ON komutu bekler, FET'lere dokunmaz.
+- `statemachine_init(bool wait_command, bool calibrate)`: açılışta bir kez, görev başlamadan çağrılır. `wait_command` `true` ise
+  (watchdog reseti) iki yön ON komutu bekler. `calibrate` `true` ise (geçerli kestirim kaydı yok) ve `wait_command` `false`
+  ise açılış kalibrasyonu yapılır. FET'lere dokunmaz.
 - `statemachine_latch_reset_count()`: açılıştan beri mandal silme denemesi (CAN `0x101` bayt 7).
   `statemachine_latch_reset_busy()`: darbe sürüyor; StateMachine görevi o sırada 1 ms'de bir çalışır.
 - `sm_data_t`: `now_ms` (`HAL_GetTick`), `faults` (ADC | BQ koruma maskesi), `adc_valid`, `bq_valid`,
@@ -49,13 +51,31 @@ gelmeden hiçbir şey açılmaz.
    - ON: bayrağı yalnızca `safe_to_open` ve o yön engelli değilse siler; değilse komut reddedilir, bayrak kalır.
      Arıza sürerken gelen ON hatırlanmaz; arıza geçince yeniden gönderilir.
 3. **Aç**
-   - CHG: `safe_to_open`, şarj engelli değil ve `chg_wait_cmd` yoksa açılır.
+   - CHG: `safe_to_open`, açılış kalibrasyonu bitmiş, şarj engelli değil ve `chg_wait_cmd` yoksa açılır.
    - DSG: aynı koşullar ve `dsg_step == DSG_OFF` ise doğrudan açılmaz, ön şarj başlar.
 4. **Ön şarj** (`update_dsg_step`)
 
-Normal açılışta bayraklar `false` olduğu için ilk geçerli veride iki yön açılır (DSG ön şarjla); watchdog resetinden sonra `statemachine_init(true)` ile iki yön ON komutu bekler. Açılış, arıza sonrası
+Normal açılışta bayraklar `false` olduğu için ilk geçerli veride iki yön açılır (DSG ön şarjla); geçerli kestirim kaydı yoksa 20 s sonra (açılış kalibrasyonu). Watchdog resetinden sonra `wait_command` ile iki yön ON komutu bekler. Açılış, arıza sonrası
 kendiliğinden açılma ve komutla açma aynı 3. adımdan geçer; DSG hiçbir yoldan ön şarjsız açılamaz. Bitler hiçbir
 zaman FET açmaz; kullanıcının OFF'u arıza olmasa da kalıcıdır.
+
+## Açılış kalibrasyonu
+
+Akım yolu kesikken ölçülen akım, akım sensörünün ofsetidir. FET'ler beklemede de açık kaldığı için estimation bunu yalnız
+açılışta öğrenebilir. Öğrenilen ofset kestirim kaydında saklanır. Bu yüzden yalnız geçerli kestirim kaydı yokken (ilk
+açılış, bozuk kayıt) ilk `safe_to_open` anından sonra `LIM_BOOT_CAL_MS` (20 s) hiçbir FET açılmaz (`update_boot_cal`).
+Ofseti estimation öğrenir, burada yalnız beklenir. Kayıt varsa FET'ler beklemeden açılır, ofset kayıttan gelir; çalışırken
+FET'ler her kapandığında tazelenir.
+
+- Bir kez yapılır; sonraki arıza ve komutlarda beklenmez. Watchdog resetinden sonra, kayıt olmasa da, yapılmaz; ON gelince
+  FET hemen açılır.
+- Kapatma ve arızalar her zamanki gibi işlenir. Süre dolmadan gelen ON kabul edilir ama FET süre dolunca açılır; OFF gelirse
+  süre dolunca da kapalı kalır.
+- Süre ofsetin öğrenilip öğrenilmediğine bakmaz, dolunca FET'ler açılır.
+- **Beklemeli açılışta bu 20 s boyunca paket çıkış vermez ve şarj olmaz.** CAN durumu `IDLE`, arıza LED'i sönük kalır.
+
+20 s simülasyonla seçildi (rastgele sensör hatalarıyla 200'er koşu): paket SoC'sinde en kötü hata kalibrasyonsuz 2,46, 5 s
+ile 1,74, 20 s ile 1,33 puan; tek hücrede 4,27, 3,10 ve 1,85 puan.
 
 ## Ön şarj
 

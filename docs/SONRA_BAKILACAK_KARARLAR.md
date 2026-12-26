@@ -36,6 +36,7 @@ CAN uyarı bitleri.
 | 10 | **Afe periyodu sabit 63 ms** | `vTaskDelayUntil`. | BQ ölçüm turuyla kayabilir; kart ölçümünden sonra. | K-24 |
 | 41 | **CAN acil `0x101` süresi (< 5 ms)** | Comms önceliği 2; Afe (4) bloklayan I²C okurken Comms bekler. | Arıza okumayla çakışırsa 5 ms aşılabilir. Kartta ölç; aşıyorsa Comms önceliği Afe'nin üstüne alınır. | Comms, kart testi 69 |
 | 43 | **Hücre modeli parametreleri** | `R1`, `tau1` yer tutucu; OCV/R0 tabloları Simscape A123, yalnız 25 °C. | Düz bölgede 2-3 mV OCV hatası birkaç puan SoC'dir. | Hücre testleri |
+| 45 | **Akım ofsetinin sıcaklıkla kayması** | Ofset, geçerli kestirim kaydı yokken açılışta 20 s'de ve çalışırken üç FET her kapandığında öğrenilir; kayıtla saklanır (K-30). | FET'ler hiç kapanmazsa kayıttaki ofset eskir. Kayma büyükse her açılışa kısa bekleme eklenir. `est_reset` kaydı ofsetsiz yazabilir: sonrasında kart 10 dk açık tutulur. | Kart testi 80 |
 
 ## 3. Başkasını bekleyenler
 
