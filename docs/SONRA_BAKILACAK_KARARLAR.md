@@ -31,8 +31,6 @@ CAN uyarı bitleri.
 
 | # | Konu | Şu an | Risk | Kaynak |
 |---|---|---|---|---|
-| 5 | **Şarj akımını kim sınırlıyor?** | Yazılım yalnız keser (10,5 A). | 28 V baradan doğrudan şarjda CHG FET'i tek araç. | K-15, sistem |
-| 21 | **`bq76952_dev_t` sahipliği** | `measurement.c` içinde statik, yalnız Afe görevi kullanıyor. | #6, #25 yazılırken başka yerden erişim gerekirse karar gerekir. | K-03 |
 | 10 | **Afe periyodu sabit 63 ms** | `vTaskDelayUntil`. | BQ ölçüm turuyla kayabilir; kart ölçümünden sonra. | K-24 |
 | 41 | **CAN acil `0x101` süresi (< 5 ms)** | Comms önceliği 2; Afe (4) bloklayan I²C okurken Comms bekler. | Arıza okumayla çakışırsa 5 ms aşılabilir. Kartta ölç; aşıyorsa Comms önceliği Afe'nin üstüne alınır. | Comms, kart testi 69 |
 | 43 | **Hücre modeli parametreleri** | `R1`, `tau1` yer tutucu; OCV/R0 tabloları Simscape A123, yalnız 25 °C. | Düz bölgede 2-3 mV OCV hatası birkaç puan SoC'dir. | Hücre testleri |
@@ -46,15 +44,13 @@ CAN uyarı bitleri.
 Yazıldı: `bsp_can` (500 kbit/s) ve `app/comms/can_msg` (`0x100`–`0x104`, `0x200`, acil `0x101`, bus-off kurtarma),
 `docs/BMS_8S1P_Avionics.dbc`. Mesaj alanı değişirse `.dbc` de değişir. Kalan:
 
-- Şarj akımı uyarısı 10 A: şartnamenin 17 A'i bizim kesme eşiğimizin (10,5 A) üstünde kalıyor.
 - `RESET_HW_LATCH` uygulanıyor, donanım onayı #3'te. 3 deneme sınırı reset'e kadar kalıcı (bizim yorumumuz).
 - NTC2 ve NTC3 yalnız bilgi olarak gidiyor, korumada kullanılmıyor: #18.
 - İzole transceiver: BOM ADM3055E, şartname ADM3053 diyor (#32).
 
 ### Kestirim SoC/SoH (ekip arkadaşı) — REQ-EST
 
-Yazıldı (`app/estimation`): hücre değerleri `pack_cells_write_est_all()`, paket değerleri `MB_EST`. Kalıcı kayıt yazıldı (#30). Kalan:
-dengeleme #42, CLI'de gösterim.
+Yazıldı (`app/estimation`): hücre değerleri `pack_cells_write_est_all()`, paket değerleri `MB_EST`. Kalıcı kayıt yazıldı (#30). Dengeleme (#42) ve CLI gösterimi de yapıldı; kalan iş yok, yeni paketler K-30/K-31 kurallarıyla alınır.
 
 ### Donanım ekibi
 
@@ -68,6 +64,7 @@ dengeleme #42, CLI'de gösterim.
 | 34 | **LED'ler:** PE2/PE3/PE4'e LED + 1 kΩ eklenmesi. |
 | 32 | **BOM ↔ şartname farkları:** akım yükselteci (INA241A2 G=20 ↔ INA240A3 G=100), CAN transceiver (ADM3055E ↔ ADM3053), FM25V10 FRAM (BOM'da var, kullanılmıyor, #19), TPS3431. ADC ölçeği (175 A/V) şartnameye göre. |
 | 17 | **I2C1_SCL:** `.ioc` ve şartname PA15; eski `mcu_şematik.pdf` PB6 gösteriyor. |
+| 5 | **Şarj akımı sınırı:** yazılım akımı sınırlamaz, yalnız 10,5 A'de keser (K-34). Akımı şarj cihazı ya da 28 V bara tarafı sınırlamalı; sistem tanımına yazılmalı. |
 
 ## 4. Sona bırakılanlar
 
@@ -91,11 +88,14 @@ dengeleme #42, CLI'de gösterim.
 | Ek korumalar | — | Şarj zaman aşımı 90 dk, ADC ve BQ sensör arızası | K-15, K-28 |
 | ADC filtresi | 16×/64× ortalama | 16 örnek, yalnız yavaş yol; anlık kesme ham (#24) | K-29 |
 | `0x101` arıza bitleri | b0–b10 | b11 `ADC_FAULT`, b12 `BQ_ALARM`, b13 `CHG_TIMEOUT` eklendi | K-32 |
+| `0x101` şarj akımı uyarısı | 17 A | 10 A (17 A, 10,5 A kesmenin üstünde kalırdı) | K-34 |
 
 ## 6. Kapananlar
 
 | # | Konu | Sonuç |
 |---|---|---|
+| 5 | **Şarj akımını kim sınırlıyor?** | 2026-12-26: yazılım yalnız keser (10,5 A); akımı şarj cihazı ya da bara tarafı sınırlar, donanım ekibine bildirilecek. K-34 |
+| 21 | **`bq76952_dev_t` sahipliği** | 2026-12-26: `measurement.c` içinde statik kalır, yalnız Afe görevi kullanır. K-34 |
 | 26 | **CLI'de eksik komutlar:** | 2026-12-26: `prechg` (= `dsg 1`), `latch_rst`, `can_tx`, `log`; `status`ta State, SoC, `bal_to`; `cells`te ΔV ve NTC1–3. K-29 |
 | 28 | **Release derleme ayarında `bms` kaynak klasörü eksik** | 2026-12-26: Release yapılandırmasına `bms` kaynak klasörü ve include yolları eklendi; CubeIDE'de Release derlemesi kartla birlikte denenecek. K-29 |
 | 29 | **60 satırı aşan fonksiyonlar** | 2026-12-26: Yunus kararıyla uygulanmıyor (REQ-SW-011 bilinçli sapma). K-29 |
