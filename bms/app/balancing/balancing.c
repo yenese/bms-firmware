@@ -40,7 +40,12 @@ static void drive_clock(bool clock_on, bms_time_ms_t now_ms)
         return;
     }
 
-    (void)bsp_pwm_off();
+    if (bsp_pwm_off() != BMS_OK)
+    {
+        cells_clean = false;
+        sw_timer_stop(&off_timer);
+        return;
+    }
 
     if (cells_clean)
     {

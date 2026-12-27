@@ -2,11 +2,11 @@
 
 Bu dosyayı `test/run_tests.sh` üretir; elle düzenlenmez.
 
-- Tarih: 2026-12-27 00:11
-- Commit: 019ce45
+- Tarih: 2026-12-27 19:15
+- Commit: ec7cd0a
 - Derleyici: gcc.exe (Rev4, Built by MSYS2 project) 16.2.0
 - Derleme denetimi: 30 kaynak dosya -Wall -Wextra -Werror ile derlendi, 0 hatalı (bms/system/system.c kapsam dışı)
-- **Sonuç: 1309 testten 1297 geçti, 12 kaldı, 0 süit derlenemedi**
+- **Sonuç: 1309 testten 1309 geçti, 0 kaldı, 0 süit derlenemedi**
 
 | Süit | Test | Geçti | Kaldı |
 |---|---|---|---|
@@ -21,13 +21,13 @@ Bu dosyayı `test/run_tests.sh` üretir; elle düzenlenmez.
 | bsp_uart | 16 | 16 | 0 |
 | drv_bq | 119 | 119 | 0 |
 | drv_bqprot | 39 | 39 | 0 |
-| app_bal | 54 | 53 | 1 |
+| app_bal | 54 | 54 | 0 |
 | app_bqprot | 17 | 17 | 0 |
 | app_can | 216 | 216 | 0 |
-| app_cli | 114 | 113 | 1 |
-| app_est | 107 | 103 | 4 |
+| app_cli | 114 | 114 | 0 |
+| app_est | 107 | 107 | 0 |
 | app_meas | 59 | 59 | 0 |
-| app_prot | 90 | 84 | 6 |
+| app_prot | 90 | 90 | 0 |
 | app_sm | 145 | 145 | 0 |
 | app_stor | 80 | 80 | 0 |
 | app_sup | 34 | 34 | 0 |
@@ -498,7 +498,7 @@ Bu dosyayı `test/run_tests.sh` üretir; elle düzenlenmez.
 | T-APP-BAL-051 | Zaman sayacı taşarken 10 s çalışma, 100 ms duraklama ve 30 ms temizlenme doğru ölçülür | REQ-SW-025, K-28 | GEÇTİ |
 | T-APP-BAL-052 | PWM açma hatasında saat çalışmaz ve sonraki turlarda yeniden denenir | REQ-SW-010, REQ-SW-025 | GEÇTİ |
 | T-APP-BAL-053 | PWM durdurma hatasında durdurma sonraki turlarda yeniden denenir | REQ-SW-010, REQ-HW-013 | GEÇTİ |
-| T-APP-BAL-054 | PWM durdurulamıyorsa saat hâlâ çalıştığı için hücre ölçümü temiz sayılmaz | REQ-SW-010, REQ-HW-015 | KALDI |
+| T-APP-BAL-054 | PWM durdurulamıyorsa saat hâlâ çalıştığı için hücre ölçümü temiz sayılmaz | REQ-SW-010, REQ-HW-015 | GEÇTİ |
 
 ## app_bqprot
 
@@ -762,7 +762,7 @@ Bu dosyayı `test/run_tests.sh` üretir; elle düzenlenmez.
 | T-APP-CLI-013 | Başı geçerli komut olan uzun satır komutu çalıştırmaz | REQ-SW-025, REQ-SYS-024 | GEÇTİ |
 | T-APP-CLI-014 | Uzun satırdan sonraki komut normal çalışır | REQ-SW-025 | GEÇTİ |
 | T-APP-CLI-015 | Taşan satırda backspace kullanılsa da satır atılır | REQ-SW-025 | GEÇTİ |
-| T-APP-CLI-016 | Taşan satır tümüyle backspace ile silinip Enter'a basılırsa sonraki geçerli komut çalışır | REQ-SW-025, K-29 | KALDI |
+| T-APP-CLI-016 | Taşan satır tümüyle backspace ile silinip Enter'a basılırsa sonraki geçerli komut çalışır | REQ-SW-025, K-29 | GEÇTİ |
 | T-APP-CLI-017 | Bir çağrı en çok 256 bayt okur, kalanı sonraki çağrıda okunur | REQ-SW-025 | GEÇTİ |
 | T-APP-CLI-018 | adc işaretçisi NULL ise CMD_NONE döner, bayt tüketilmez ve çıktı yazılmaz | REQ-SW-010 | GEÇTİ |
 | T-APP-CLI-019 | bq işaretçisi NULL ise CMD_NONE döner, bayt tüketilmez ve çıktı yazılmaz | REQ-SW-010 | GEÇTİ |
@@ -934,10 +934,10 @@ Bu dosyayı `test/run_tests.sh` üretir; elle düzenlenmez.
 | T-APP-EST-066 | Sürümü 6 olan (CRC'si doğru) kayıt reddedilir | REQ-SW-025, REQ-COM-005, K-30 | GEÇTİ |
 | T-APP-EST-067 | Tamamı sıfır kayıt reddedilir | REQ-SW-025, REQ-COM-005, K-30 | GEÇTİ |
 | T-APP-EST-068 | Silinmiş flash deseni (tamamı 0xFF) kayıt reddedilir | REQ-SW-025, REQ-COM-005, K-30 | GEÇTİ |
-| T-APP-EST-069 | CRC'si doğru ama SoC 1'den büyük olan kayıt, arayüz sözleşmesine göre BMS_ERR_CRC döner ve modül kayıtsız başlar | REQ-SW-025, REQ-SW-010, K-30 | KALDI |
-| T-APP-EST-070 | CRC'si doğru ama SoC NaN olan kayıt, arayüz sözleşmesine göre BMS_ERR_CRC döner ve modül kayıtsız başlar | REQ-SW-025, REQ-SW-010, K-30 | KALDI |
-| T-APP-EST-071 | CRC'si doğru ama hücre kapasitesi 0 olan kayıt, arayüz sözleşmesine göre BMS_ERR_CRC döner ve modül kayıtsız başlar | REQ-SW-025, REQ-SW-010, K-30 | KALDI |
-| T-APP-EST-072 | CRC'si doğru ama SoC varyansı negatif olan kayıt, arayüz sözleşmesine göre BMS_ERR_CRC döner ve modül kayıtsız başlar | REQ-SW-025, REQ-SW-010, K-30 | KALDI |
+| T-APP-EST-069 | CRC'si doğru ama SoC 1'den büyük olan kayıt, arayüz sözleşmesine göre BMS_ERR_CRC döner ve modül kayıtsız başlar | REQ-SW-025, REQ-SW-010, K-30 | GEÇTİ |
+| T-APP-EST-070 | CRC'si doğru ama SoC NaN olan kayıt, arayüz sözleşmesine göre BMS_ERR_CRC döner ve modül kayıtsız başlar | REQ-SW-025, REQ-SW-010, K-30 | GEÇTİ |
+| T-APP-EST-071 | CRC'si doğru ama hücre kapasitesi 0 olan kayıt, arayüz sözleşmesine göre BMS_ERR_CRC döner ve modül kayıtsız başlar | REQ-SW-025, REQ-SW-010, K-30 | GEÇTİ |
+| T-APP-EST-072 | CRC'si doğru ama SoC varyansı negatif olan kayıt, arayüz sözleşmesine göre BMS_ERR_CRC döner ve modül kayıtsız başlar | REQ-SW-025, REQ-SW-010, K-30 | GEÇTİ |
 | T-APP-EST-073 | Aralık dışı değerli kaydı çekirdek yüklemez: SoC varsayılandan başlar | REQ-SW-025 | GEÇTİ |
 | T-APP-EST-074 | Geçerli kayıttan açılışta SoC, kapasite ve SoH kayıttan devam eder | REQ-COM-005, K-29, K-30 | GEÇTİ |
 | T-APP-EST-075 | estimation_init kendisine verilen tamponu kopyalar: sonradan değişmesi yüklemeyi etkilemez | altyapı, K-30 | GEÇTİ |
@@ -1075,10 +1075,10 @@ Bu dosyayı `test/run_tests.sh` üretir; elle düzenlenmez.
 | T-APP-PROT-031 | Tek geçerli tur BQ_FAULT bitini hemen kaldırır ve 1 s sayacını baştan başlatır | REQ-PRT-012, K-26 | GEÇTİ |
 | T-APP-PROT-032 | Geçersiz turdaki sıfır alanlar yeni arıza üretmez (0 mV UV sayılmaz) | REQ-PRT-012, REQ-SW-025, K-26 | GEÇTİ |
 | T-APP-PROT-033 | Kurulmuş OV, OT ve CHG_OC bitleri geçersiz turlarda korunur | REQ-PRT-012, K-26 | GEÇTİ |
-| T-APP-PROT-034 | OV sürerken tek geçersiz BQ turu süreyi sıfırlamaz: ilk aşmadan 1 s sonra CELL_OV kurulur | REQ-PRT-003, REQ-SW-025, K-26 | KALDI |
-| T-APP-PROT-035 | Her 500 ms'de bir geçersiz tur gelirken süren aşırı gerilim 10 s içinde CELL_OV üretir | REQ-PRT-003, REQ-PRT-014, K-26 | KALDI |
-| T-APP-PROT-036 | Aşırı sıcaklık sürerken araya giren geçersiz tur süreyi sıfırlamaz | REQ-PRT-007, K-26 | KALDI |
-| T-APP-PROT-037 | Şarjın 45. dakikasındaki tek geçersiz BQ turu 90 dk şarj zaman aşımını sıfırlamaz | REQ-PRT-008, K-26 | KALDI |
+| T-APP-PROT-034 | OV sürerken tek geçersiz BQ turu süreyi sıfırlamaz: ilk aşmadan 1 s sonra CELL_OV kurulur | REQ-PRT-003, REQ-SW-025, K-26 | GEÇTİ |
+| T-APP-PROT-035 | Her 500 ms'de bir geçersiz tur gelirken süren aşırı gerilim 10 s içinde CELL_OV üretir | REQ-PRT-003, REQ-PRT-014, K-26 | GEÇTİ |
+| T-APP-PROT-036 | Aşırı sıcaklık sürerken araya giren geçersiz tur süreyi sıfırlamaz | REQ-PRT-007, K-26 | GEÇTİ |
+| T-APP-PROT-037 | Şarjın 45. dakikasındaki tek geçersiz BQ turu 90 dk şarj zaman aşımını sıfırlamaz | REQ-PRT-008, K-26 | GEÇTİ |
 | T-APP-PROT-038 | uint32 zaman taşmasında 1 s gecikme doğru sayılır | K-26, altyapı | GEÇTİ |
 | T-APP-PROT-039 | protection_bq_step NULL parametrede çıktıya yazmaz ve süre başlatmaz | REQ-SW-010 | GEÇTİ |
 | T-APP-PROT-040 | protection_init bütün BQ bitlerini ve bekleyen süreleri siler | REQ-SW (başlangıç durumu), K-26 | GEÇTİ |
@@ -1119,7 +1119,7 @@ Bu dosyayı `test/run_tests.sh` üretir; elle düzenlenmez.
 | T-APP-PROT-075 | Anlık kesme ham akıma bakar: ortalama 200 A olsa da ham 0 A ise OC_INST yok | K-29 | GEÇTİ |
 | T-APP-PROT-076 | Şarj yönünde +150 A anlık aşırı akım sayılmaz | K-25, K-26 | GEÇTİ |
 | T-APP-PROT-077 | Gerçekçi 120 A basamağında I2t dolmadan önce 1 ms içinde OC_INST kurulur | REQ-PRT-006, REQ-SW-019, K-26 | GEÇTİ |
-| T-APP-PROT-078 | 1 ms'de bir geçersiz örnek karışan 120 A akımda OC_INST yine kurulur | REQ-PRT-006, REQ-SW-025, K-26 | KALDI |
+| T-APP-PROT-078 | 1 ms'de bir geçersiz örnek karışan 120 A akımda OC_INST yine kurulur | REQ-PRT-006, REQ-SW-025, K-26 | GEÇTİ |
 | T-APP-PROT-079 | ADC verisi 99 ms geçersizken ADC_FAULT yok, 100 ms'de kurulur | REQ-PRT-012, K-15, K-26 | GEÇTİ |
 | T-APP-PROT-080 | Tek geçerli örnek ADC_FAULT'u hemen kaldırır ve 100 ms sayacını sıfırlar | REQ-PRT-012, K-26 | GEÇTİ |
 | T-APP-PROT-081 | Kurulu OC_INST geçersiz ADC turlarında korunur, ADC_FAULT eklenir | REQ-PRT-012, K-26 | GEÇTİ |
@@ -1129,7 +1129,7 @@ Bu dosyayı `test/run_tests.sh` üretir; elle düzenlenmez.
 | T-APP-PROT-085 | Şarjda (BQ +10 A, ADC 0) şönt farkı sayılmaz | K-18, K-25 | GEÇTİ |
 | T-APP-PROT-086 | Şönt farkı ham değil ortalama akımla hesaplanır | K-29 | GEÇTİ |
 | T-APP-PROT-087 | BQ verisi geçersizken şönt kontrolü yeni SHUNT_OPEN üretmez, kurulu biti de silmez | K-28 | GEÇTİ |
-| T-APP-PROT-088 | Fark sürerken tek geçersiz BQ verisi 100 ms şönt süresini sıfırlamaz | REQ-PRT-012, K-26, K-28 | KALDI |
+| T-APP-PROT-088 | Fark sürerken tek geçersiz BQ verisi 100 ms şönt süresini sıfırlamaz | REQ-PRT-012, K-26, K-28 | GEÇTİ |
 | T-APP-PROT-089 | ADC adımı yalnız ADC bitlerini, BQ adımı yalnız BQ bitlerini yazar | K-26 | GEÇTİ |
 | T-APP-PROT-090 | protection_adc_step herhangi bir NULL parametrede hiçbir şey yapmaz | REQ-SW-010 | GEÇTİ |
 

@@ -139,10 +139,6 @@ void protection_bq_step(const meas_bq_t *bq_data, prot_faults_t *faults)
         check_temperature(bq_data);
         check_charge_current(bq_data);
     }
-    else
-    {
-        reset_bq_timers();
-    }
 
     *faults = bq_bits;
 }
@@ -165,14 +161,6 @@ void protection_adc_step(const meas_adc_t *adc_data, const meas_bq_t *bq_data, p
         {
             check_shunt(adc_data, bq_data);
         }
-        else
-        {
-            sw_timer_stop(&shunt_timer);
-        }
-    }
-    else
-    {
-        reset_adc_timers();
     }
 
     *faults = adc_bits;

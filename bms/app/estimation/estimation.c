@@ -31,6 +31,17 @@
 #define EST_REC_VERSION      5U            /* kaydın ilk sözcüğü */
 #define EST_CRC_POLY         0xEDB88320UL
 
+#define REC_SOC              1U
+#define REC_CAPACITY         9U
+#define REC_CAPACITY_VAR     17U
+#define REC_SOC_VAR          25U
+#define REC_REF_SOC          62U
+#define REC_REF_AGE          78U
+#define REC_CAPACITY_MIN_AH  0.1f
+#define REC_CAPACITY_MAX_AH  100.0f
+#define REC_CAPACITY_VAR_MAX 1.0e4f
+#define REC_REF_AGE_MAX      1.0e10f
+
 /* bms_karta_giden_Y.cikislar[] sırası */
 #define Y_SOC                0U
 #define Y_CELL_SOC           1U            /* 8 hücre */
@@ -153,10 +164,46 @@ static uint32_t record_crc(const uint8_t *rec)
     return (uint32_t)~crc;
 }
 
+static float record_float(const uint8_t *rec, uint32_t index)
+{
+    const uint32_t word = record_word(rec, index);
+    float value;
+
+    (void)memcpy(&value, &word, sizeof(value));
+    return value;
+}
+
+static bool record_values_ok(const uint8_t *rec)
+{
+    uint32_t k;
+
+    for (k = 0U; k < MEAS_CELL_COUNT; k++)
+    {
+        const float soc = record_float(rec, REC_SOC + k);
+        const float capacity = record_float(rec, REC_CAPACITY + k);
+        const float capacity_var = record_float(rec, REC_CAPACITY_VAR + k);
+        const float soc_var = record_float(rec, REC_SOC_VAR + k);
+        const float ref_soc = record_float(rec, REC_REF_SOC + k);
+        const float ref_age = record_float(rec, REC_REF_AGE + k);
+
+        if (!((soc >= 0.0f) && (soc <= 1.0f)) ||
+            !((capacity > REC_CAPACITY_MIN_AH) && (capacity < REC_CAPACITY_MAX_AH)) ||
+            !((capacity_var >= 0.0f) && (capacity_var < REC_CAPACITY_VAR_MAX)) ||
+            !((soc_var >= 0.0f) && (soc_var <= 1.0f)) ||
+            !((ref_soc >= 0.0f) && (ref_soc <= 1.0f)) ||
+            !((ref_age >= 0.0f) && (ref_age < REC_REF_AGE_MAX)))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 /* Üretilen kod da aynı denetimi yapar; burada yalnızca estimation_init sonucu bildirebilsin diye var. */
 static bool record_ok(const uint8_t *rec)
 {
-    return (record_word(rec, 0U) == EST_REC_VERSION) && (record_word(rec, EST_REC_WORDS - 1U) == record_crc(rec));
+    return (record_word(rec, 0U) == EST_REC_VERSION) && (record_word(rec, EST_REC_WORDS - 1U) == record_crc(rec)) &&
+           record_values_ok(rec);
 }
 
 /* Üretilen kodu kayıtsız açılış durumuna getirir. */

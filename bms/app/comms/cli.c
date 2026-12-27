@@ -299,6 +299,10 @@ sm_command_t cli_step(const meas_adc_t *adc, const meas_bq_t *bq, const est_out_
         if ((byte == '\r') || (byte == '\n'))
         {
             line_ready = (line_length > 0U);
+            if (!line_ready)
+            {
+                line_too_long = false;
+            }
         }
         else if ((byte == '\b') || (byte == CLI_DELETE_CHAR))
         {
